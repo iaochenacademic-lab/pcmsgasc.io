@@ -1,4 +1,4 @@
-export interface Actor { id: string; studentId: string; name: string; className: string; role: 'admin' | 'member'; active: boolean; mustChangePassword: boolean; sessionVersion: number; joinedAt: number }
+export interface Actor { id: string; studentId: string; name: string; className: string; role: 'admin' | 'member'; active: boolean; mustChangePassword: boolean; sessionVersion: number; joinedAt: number; email?: string | null; googleLinked?: boolean }
 export interface Cycle { id: string; name: string; status: 'active' | 'archived'; createdAt: number; archivedAt: number | null; redMode: 'automatic' | 'manual'; redScore: number | null; yellowScore: number | null; cutoffAt: number | null; redCount: number; scorePresent: number; scoreLate: number; scoreAbsent: number; scoreShare: number; scoreEvent: number }
 export type AttendanceStatus = 'present' | 'late' | 'absent' | 'official_leave' | 'sick_leave' | 'personal_leave';
 export interface Attendance { memberId: string; name?: string; className?: string; status: AttendanceStatus; shared: boolean; note: string; checkedInAt: number | null }

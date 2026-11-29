@@ -232,6 +232,13 @@ tbody tr:hover { background: var(--subtle); }
 .auth-panel-inner > p { margin: 0 0 20px; }
 .auth-help { display: flex; gap: 10px; align-items: start; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); }
 .auth-help p { margin: 0; font-size: 12px; }
+.google-button { width: 100%; justify-content: center; gap: 10px; min-height: 44px; margin-top: 12px; font-weight: 600; text-decoration: none; }
+.google-mark { width: 18px; height: 18px; flex: none; }
+.member-email { font-size: 12px; overflow-wrap: anywhere; }
+.auth-hint { margin: 8px 0 0; font-size: 12px; text-align: center; }
+.password-login { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.password-login summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.password-login[open] summary { margin-bottom: 14px; }
 
 @media (max-width: 1024px) {
   .dashboard-grid { grid-template-columns: 1fr; }

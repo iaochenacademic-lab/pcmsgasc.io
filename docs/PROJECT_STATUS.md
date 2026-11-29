@@ -46,12 +46,43 @@
 
 2026-11-13 學會標誌（未提交）：以使用者放在倉庫根目錄的 `logo.jpg`（1080×1080，原檔未改動、未提交）裁成圓形透明背景，輸出 `web/public/brand/logo-64.png`、`logo-128.png`、`favicon-32.png`、`apple-touch-icon.png`。新增 `Logo` 元件取代原地球線條圖示，用於桌面側欄左上角、手機頂欄、登入卡片與載入畫面，並在 index.html 加入網站圖示。內建瀏覽器確認：登入頁、手機頂欄、桌面側欄皆正常顯示並載入 128px 圖檔，/brand 與 favicon 回應 200 image/png。依序 `npm test`（7 檔 81/81）、`npm run typecheck`、`npm run lint`、`npm run build`、`npm run worker:check` 全部通過。
 
+2026-11-13 試用部署（使用者要求部署最新版供他人暫時試用，並選擇使用真實成員資料）：部署前於分支 `claude/design-review-7-batches`（b242de3）依序 `npm test`（7 檔 81/81）、`npm run typecheck`、`npm run lint`、`npm run build`、`npm run worker:check` 全部通過；`dist/` 掃描無密碼雜湊、秘密名稱、API token 或電郵。使用者完成 `wrangler login`（OAuth）。遠端操作：
+- 建立 D1 `club-db`，首次建立落在 ENAM 區域，空庫即刪除並以 `--location apac` 重建，database_id `f4368b0c-17b7-4b38-baf3-a2006821a093` 已寫入 wrangler.jsonc。
+- `wrangler d1 migrations apply club-db --remote` 套用 0001–0005 成功；`PRAGMA foreign_key_check` 無結果，15 張業務表齊全。
+- `npm run deploy` 部署 Worker `pcmsgasc-club` 至 https://pcmsgasc-club.iaochenacademic.workers.dev ，版本 ID `b20a6575-1b25-4ca2-b92c-df99f21d279a`（workers.dev 子網域 `iaochenacademic`）。
+- 以本機隨機 48 位元組經管道寫入 `SESSION_SECRET`、`CHECKIN_SECRET`，值未顯示、未落盤，`wrangler secret list` 確認兩者存在。
+- 線上驗證：首頁、SPA 路由、favicon 皆 200；CSP、X-Frame-Options DENY、Referrer-Policy 標頭存在；未登入 `/api/auth/me`、`/api/classes`、`/api/leaderboard` 回 401；缺 Origin 的登入回 403；不存在帳號登入回 401 通用錯誤（證實 Durable Object 與 D1 綁定可用）。內建瀏覽器 375px 手機寬度登入頁正常、無橫向捲動，主控台僅有預期的未登入 401。
+
+2026-11-13 正式成員匯入（使用者明確指示）：來源為使用者放在倉庫根目錄的成員表（未追蹤、未提交；無表頭，A 班別、B 座號、C 姓名、D 學號、E 密碼僅 admin 有值）。**使用者在獲告知風險後明確決定：學生初始密碼為學號去掉開頭 s 的數字**，偏離本倉庫「逐人安全隨機生成」規則；學生 must_change_password=1，首次登入強制改密，另有 10 次失敗鎖 5 分鐘。admin 使用來源表密碼、不強制改密。因使用者不需自建 API token，改以本機腳本（工作階段暫存目錄）讀表 → bcrypt cost 12 雜湊 → 產生 `INSERT … ON CONFLICT(student_id) DO NOTHING` SQL 於倉庫外 `D:\pcmsgasc-private`，再以已登入的 Wrangler 執行 `wrangler d1 execute club-db --remote --file`。過程只輸出筆數，不輸出姓名、密碼或雜湊；結構檢查時曾於對話中顯示來源表第一列（亂碼）。遠端核對：admin 1 名（不強制改密）、member 68 名（皆強制改密）。含雜湊的 SQL 與中間 JSON 已刪除。未以真實帳號登入線上站驗證。
+
+2026-11-28 學校 Google 登入與訪客頁調研：結論與分階段計畫見 [google-login-plan.md](google-login-plan.md)。建議在 Worker 內自行實作 Google 登入（Cloudflare Access 免費版上限 50 人，不符免費方案要求）。主要阻礙為 Workspace for Education 預設封鎖未滿 18 歲學生使用未設定的第三方應用，需學校 IT 配合。僅文件，未改程式、未執行測試。同日使用者確認：網域 `g.puiching.edu.mo`、電郵可由學號推得、先自行實測再決定是否聯絡 IT、保留 admin 密碼登入、訪客頁先放活動與日常動態；計畫已據此分為 0–5 階段。其後使用者更正網域為 `g.puiching.edu.mo`，電郵格式為 `1234567-8@g.puiching.edu.mo`（學號去 s，前 7 碼與末碼以 - 分隔），其餘計畫確認；第一版訪客頁不放聯絡方式。
+
+2026-11-28 第 0 階段探針（未提交）：新增 `probes/google-login/`（獨立 Worker，無任何綁定、不存資料、不建 Session，結果頁只顯示是否成功、`hd` 值與三項是／否），先寫 `tests/google-probe.test.ts` 10 項並確認因模組不存在而失敗，實作後通過；tsconfig 加入 `probes`。依序 `npm test`（8 檔 91/91）、`npm run typecheck`、`npm run lint`、`npx eslint probes`、`npm run build`、`npm run worker:check`、探針 `wrangler deploy --dry-run` 全部通過。已部署 `pcmsgasc-google-probe`（https://pcmsgasc-google-probe.iaochenacademic.workers.dev ，版本 `ca3aef3d-d078-47c5-ac7a-6d67a995ac81`），隨機 `PROBE_SECRET` 經管道寫入未顯示；線上首頁 200、偽造回呼 400。之後因 Google「發布應用」要求品牌頁填寫首頁與隱私政策，先加 1 項測試（確認失敗）再新增 `/privacy` 頁，探針測試 11/11、typecheck、eslint 通過，重新部署版本 `72842ec7-fe2c-46d2-b4a3-62f88b9bf1c4`，線上 `/privacy` 200（未重跑全套 test／build／worker:check）。使用者以個人 Google 帳號建立 OAuth 用戶端（外部、品牌頁填首頁與 `/privacy`、已發布），client ID 由使用者提供後經管道設定，client secret 由使用者在終端私人輸入；`wrangler secret list` 確認三個秘密皆存在，線上 `/start` 302 到 Google 並帶 `hd=g.puiching.edu.mo`，跟隨後到達 Google 帳號選擇頁（無 redirect_uri_mismatch／invalid_client）。使用者實測結果（截圖）：學校帳號登入成功，`hd` = `g.puiching.edu.mo`，電郵已驗證、符合 `1234567-8@` 格式，**不需聯絡學校 IT**；個人 Gmail 在 Google 帳號選擇頁即無法輸入（`hd` 參數使 Google 只接受學校帳號），伺服器端仍以 `hd` 宣告把關（單元測試涵蓋）。測試帳號是否為未滿 18 歲學生帳號待使用者確認。探針暫時保留，因 Google 品牌頁的首頁與隱私政策指向它；正式登入上線並改指主站後再以 `npx wrangler delete --config probes/google-login/wrangler.jsonc` 刪除。
+
+2026-11-28 學校 Google 登入（第 2、3 階段，未提交、未部署）：
+- migration `0006_google_login.sql`：`members` 新增 `email`、`google_sub`（各唯一索引），依學號回填學生電郵（`s12345678` → `1234567-8@g.puiching.edu.mo`，不符格式者留空、admin 不填），`account_audit` 以「備份→刪除→原名重建→插回」加入 `google_link`／`google_unlink`。
+- 後端：`worker/google-auth.ts` 伺服器端授權碼流程（PKCE、state、nonce、5 分鐘加密暫存 Cookie `__Host-club_oauth`，金鑰由 SESSION_SECRET 域分離導出），以 Google JWKS 驗 ID token 的 iss／aud／exp／nonce，要求 `hd = g.puiching.edu.mo` 與 `email_verified`；先以 `google_sub`、再以未綁定的電郵比對社員，經該帳號 Durable Object 的 `googleLogin` 建立 Session。首次綁定時把初始密碼換成未知隨機密碼、清除改密要求並撤銷舊 Session（即該生的密碼登入自動停用，管理員重設密碼可恢復）；密碼鎖定不影響 Google 登入；admin 不接受 Google。失敗一律導回 `/?login=denied|expired|failed|cancelled|unavailable`，未設定 client secret 時回 `unavailable`。
+- 管理：成員列表顯示電郵與「已綁定 Google」（不輸出 Google ID），可編輯電郵（小寫、格式與重複檢查）、新增學生時依學號自動帶出電郵、「解除 Google」撤銷登入並記審計；`/api/auth/me` 回傳 `googleLinked`，已綁定者帳號設定頁改顯示登入方式說明而非改密表單。
+- 前端：登入頁以「使用學校 Google 帳號登入」為主，密碼登入收在「管理員／帳號密碼登入」；修正成員表單學號欄 `pattern` 在新版瀏覽器（v 旗標）無效的既有問題。
+- 設定：`wrangler.jsonc` 新增 `vars.GOOGLE_CLIENT_ID`（非秘密）；`GOOGLE_CLIENT_SECRET` 需以 `wrangler secret put` 設定。
+- 驗證：先寫 `tests/google-auth.test.ts`（22 項）並確認因模組不存在而失敗，另為 `/api/auth/me` 的 `googleLinked` 先加測試確認失敗再實作；`tests/auth-helpers.ts` 改為同時套用 0001 與 0006。依序 `npm test`（9 檔 113/113）、`npm run typecheck`、`npm run lint`、`npx eslint probes`、`npm run build`、`npm run worker:check` 全部通過，`dist/` 掃描無雜湊、秘密名稱或 gmail。本機：因 wrangler.jsonc 加入 database_id，本機 D1 改用新檔（舊驗收資料仍在原檔，另備份於工作階段暫存目錄）；套用 0001–0006 成功、`foreign_key_check` 無結果；建立虛構管理員 `qa-google-admin`（隨機測試密碼存於工作階段暫存目錄）與虛構學生 `s0000001a`，內建瀏覽器確認登入頁錯誤提示與網址清除、未設 secret 時導回 unavailable、新增學生自動帶出 `0000001-a@g.puiching.edu.mo`、375px 手機登入頁無橫向捲動。**未以真實 Google 帳號走完整登入流程**（本機無 client secret，遠端尚未部署）。
+
+2026-11-28 學生只用 Google、長期保持登入（使用者要求：學生不需要任何初始密碼或密碼；網頁 Google 登入一次後長期保持，除非主動登出）。未提交、未部署：
+- 學生無密碼：`password_hash` 改用非 bcrypt 標記 `NO_PASSWORD`（`!google-only`）。migration 0006（尚未在遠端套用，故直接修改）把所有學生改為無密碼、清除改密要求、`session_version` +1 並刪除學生既有 Session；管理員密碼不變。新增學生不產生密碼、`must_change_password = 0`；重設學生密碼回 400；管理員改為學生時密碼即停用；密碼登入對無密碼帳號以 DUMMY_HASH 做同成本比對後拒絕；改密對無密碼帳號回 400。Google 首次綁定不再計算 bcrypt。私人匯入工具同樣不給學生密碼並依學號帶出電郵（CLI 說明同步更新）。
+- 保持登入：學生 Session 與 Cookie 365 天、管理員 30 天，每次已驗證 API 請求滑動續期（`sessionLifetime(role)`）；Cookie 為持久 Cookie，關閉瀏覽器不會登出。
+- 介面：成員管理對學生隱藏「重設密碼」，顯示「已綁定 Google／未用 Google 登入」；新增學生不再出現一次性密碼視窗；登入頁密碼區改為「管理員登入」；學生帳號設定頁說明以 Google 登入並保持登入至登出、共用電腦記得登出。
+- 文件：AGENTS.md 安全邊界、README、OPERATIONS.md、auth-api.md 已改為「學生只用學校 Google、不設密碼」。
+- 驗證：先在 `tests/google-auth.test.ts` 新增／改寫測試（無密碼學生、遷移、Session 年限與續期、建立／重設／降級規則）與 `tests/auth-import.test.ts`，確認失敗後實作；既有 `auth-http`、`auth-service` 中重設與初始密碼測試改以第二位管理員為對象，學生滑動期限改為一年。依序 `npm test`（9 檔 119/119）、`npm run typecheck`、`npm run lint`、`npx eslint probes`、`npm run build`、`npm run worker:check` 全部通過，`dist/` 掃描乾淨。本機：刪除今日新建的本機 D1 檔（舊驗收資料檔 `e735…` 未動）後重新套用 0001–0006、`foreign_key_check` 無結果，重建虛構 `qa-google-admin`；內建瀏覽器新增虛構學生 `s0000001a`，未出現密碼視窗、電郵自動帶出、無「重設密碼」按鈕，D1 確認為無密碼標記且不需改密，以學號推得的值做密碼登入回 401；主控台僅預期的未登入 401。**仍未以真實 Google 帳號走完整流程。**
+
+2026-11-29 正式部署 Google 登入（使用者要求先部署以便查看介面）：程式自上次全套檢查（119/119 等）後未再改動，只改文件。遠端操作前取得 D1 Time Travel 書籤 `0000000a-00000000-00005132-641a8b2798376601f0dd8e1d1ba0e552`（可用 `wrangler d1 time-travel restore club-db --bookmark=…` 回復）。遷移前彙總：admin 1、學生 68（其中 1 名已自行改密）、Session 3、帳號審計 1。`wrangler d1 migrations apply club-db --remote` 套用 0006 成功；之後：學生 68 名皆有學校電郵且格式正確、皆為無密碼標記、無須改密；admin 密碼未變；Session 剩 1（學生 Session 已清除）；審計 1 筆保留；`PRAGMA foreign_key_check` 無結果。`npm run deploy` 部署版本 `06ec52d7-6615-49d0-bc42-5f9712f6cfc7`（含 `GOOGLE_CLIENT_ID` 變數）。線上：首頁 200；未設 client secret 前 `/api/auth/google/start` 導回 `/?login=unavailable`；未登入 `/api/auth/me` 401；學生密碼登入 401。使用者隨後在終端私人輸入正式 Worker 的 `GOOGLE_CLIENT_SECRET`，並在 Google 用戶端加入正式回呼網址；`wrangler secret list` 確認存在，線上 `/api/auth/google/start` 302 到 Google（帶正式回呼與 `hd`），跟隨後到達 Google 帳號選擇頁，無 redirect_uri_mismatch／invalid_client。使用者以學校帳號在正式網站實測 Google 登入，回報「沒問題」。
+
 ## 尚未完成的正式上線
 
-- 尚未建立或部署本次重建的遠端 Cloudflare 資源。
-- 尚未執行遠端遷移、雲端效能／Cookie驗收、正式成員匯入或私人帳號表交付。
-- 使用者已明確授權讀取 Cloudflare 帳戶及免費部署；先前的授權阻礙已解除。
-- 已讀取唯一連接帳戶：Worker 與 D1 清單皆空，尚未建立 workers.dev 子網域。外掛讀取訂閱方案回報 Authentication error；本機 Wrangler 未登入，官方登入流程尚未完成。需完成登入及確認 Workers Free 後才進行遠端建立與部署。
-- 本次未讀取真實成員表；68名學生及1名管理員是先前文件的核對紀錄，並非本次匯入成果。
+- 成員表已依使用者要求在 E 欄填入 68 名學生的初始密碼（學號去掉開頭 s；4 個以字母結尾的學號保留尾字母，與匯入一致），admin 列不變，存為倉庫外 `D:\pcmsgasc-private\202627成員.xlsx`，倉庫內原檔已刪除。結構檢查時 admin 密碼曾經由表內超連結屬性顯示於對話中，admin 應登入後立即改密。使用者表示將公開此表，表內含 admin 密碼列，公開前須刪除。
+- 學生初始密碼可由學號推得，學生應盡快登入改密；未改密前同學可冒用。
+- 尚未確認帳戶方案為 Workers Free（Wrangler 無法讀取方案）；需使用者在 Cloudflare 控制台核對。
+- 尚未在雲端完成實際登入、改密、簽到、Cookie 屬性、匯出與 100 人並發驗收；帳號已匯入，待使用者以 admin 及一名學生實際登入確認。
+- 本次部署未另建獨立測試 D1：使用者選擇以真實資料試用，因此 `club-db` 即為承載真實資料的環境。
+- wrangler.jsonc 的 database_id 變更與本文件尚未提交。
 
 本機測試通過不代表已正式上線。操作方式見 [管理、部署與回退](OPERATIONS.md)。

@@ -1,6 +1,7 @@
 import type { Env } from './env';
 import { handleAuth, requireActor, refreshCookie } from './auth';
 import { handleBusiness } from './business';
+import { handleGoogle } from './google-auth';
 import { checkWriteRequest, httpError, protectResponse } from './http';
 export { Account } from './account';
 
@@ -13,6 +14,8 @@ export default {
     try {
       request = await checkWriteRequest(request);
       if (path === '/api/health' && request.method === 'GET') return protectResponse(Response.json({ ok: true }), true);
+      const googleResponse = await handleGoogle(request, env, path);
+      if (googleResponse) return protectResponse(googleResponse, true);
       const authResponse = await handleAuth(request, env, path);
       if (authResponse) return protectResponse(authResponse, true);
       const actor = await requireActor(request, env);

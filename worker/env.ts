@@ -9,4 +9,6 @@ export interface Actor {
   sessionVersion: number;
   joinedAt: number;
 }
-export type Env = Cloudflare.Env;
+// Google sign-in settings: the client ID is a wrangler.jsonc var, the secret a
+// Worker secret. Both are optional so a missing setup fails closed at runtime.
+export type Env = Cloudflare.Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };

@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { hashSync } from 'bcryptjs';
 import type { Env } from '../worker/env';
 
-export function database() {
+// Account-related migrations only; club tests load every migration through club-db.ts.
+export function database(migrations = ['0001_accounts.sql', '0006_google_login.sql']) {
   const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(readFileSync(new URL('../migrations/0001_accounts.sql', import.meta.url), 'utf8'));
+  for (const file of migrations) sqlite.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
   function prepare(sql: string) {
     let values: (string | number | null)[] = [];
     const statement = {

@@ -6,8 +6,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "club-db", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "club-db", "database_id": "f4368b0c-17b7-4b38-baf3-a2006821a093", "migrations_dir": "migrations" }],
   "durable_objects": { "bindings": [{ "name": "AUTH", "class_name": "Account" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account"] }],
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+  // Google OAuth client ID is public; GOOGLE_CLIENT_SECRET is set with `wrangler secret put`.
+  "vars": { "GOOGLE_CLIENT_ID": "662233212942-l5lova5bv066gdvqp7dmjl5m20gd1klv.apps.googleusercontent.com" }
 }

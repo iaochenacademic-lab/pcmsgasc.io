@@ -22,4 +22,6 @@ export class Account extends DurableObject<Env> {
   async create(input: NewMember, adminId: string) { this.identify(input.studentId); return this.accounts.create(input, adminId); }
   async update(studentId: string, adminId: string, patch: MemberPatch) { this.identify(studentId); return this.accounts.update(studentId, adminId, patch); }
   async resetPassword(studentId: string, adminId: string) { this.identify(studentId); return this.accounts.resetPassword(studentId, adminId); }
+  async googleLogin(studentId: string, sub: string, email: string) { this.identify(studentId); return this.accounts.googleLogin(studentId, sub, email); }
+  async unlinkGoogle(studentId: string, adminId: string) { this.identify(studentId); return this.accounts.unlinkGoogle(studentId, adminId); }
 }
