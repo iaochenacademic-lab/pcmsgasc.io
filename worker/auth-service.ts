@@ -22,17 +22,17 @@ export const sessionLifetime = (role: 'admin' | 'member') => role === 'member' ?
 // Students have no password. This marker is not a bcrypt hash, so it never matches.
 export const NO_PASSWORD = '!google-only';
 const usablePassword = (hash: string | undefined): hash is string => typeof hash === 'string' && hash.startsWith('$2');
-const noStudentPassword = (): Failure => ({ ok: false, status: 400, error: '學生帳號使用學校 Google 登入，沒有密碼。' });
+const noStudentPassword = (): Failure => ({ ok: false, status: 400, error: '學生賬號使用學校 Google 登錄，沒有密碼。' });
 export const SCHOOL_DOMAIN = 'g.puiching.edu.mo';
 export const PUBLIC_MEMBER_COLUMNS = 'id, student_id, name, class_name, role, active, must_change_password, session_version, joined_at';
 // Public synthetic cost-12 value, never a real account's password hash.
 const DUMMY_HASH = '$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW';
 const realPasswords: PasswordEngine = { hash: password => hash(password, 12), compare };
-const denied = (): Failure => ({ ok: false, status: 401, error: '學號或密碼不正確，或帳號已停用。' });
+const denied = (): Failure => ({ ok: false, status: 401, error: '學號或密碼不正確，或賬號已停用。' });
 const forbidden = (): Failure => ({ ok: false, status: 403, error: '只有管理員可以執行此操作。' });
 const bad = (error: string): Failure => ({ ok: false, status: 400, error });
-const conflict = (): Failure => ({ ok: false, status: 409, error: '帳號狀態已變更，請重新整理後再試。' });
-const locked = (): Failure => ({ ok: false, status: 429, error: '登入嘗試過多，請於五分鐘後再試。' });
+const conflict = (): Failure => ({ ok: false, status: 409, error: '賬號狀態已變更，請刷新後再試。' });
+const locked = (): Failure => ({ ok: false, status: 429, error: '登錄嘗試過多，請五分鐘後再試。' });
 const adminPredicate = "EXISTS (SELECT 1 FROM members AS administrator WHERE administrator.id = ? AND administrator.role = 'admin' AND administrator.active = 1 AND administrator.must_change_password = 0)";
 
 export function toActor(row: Pick<MemberRow, 'id'|'student_id'|'name'|'class_name'|'role'|'active'|'must_change_password'|'session_version'|'joined_at'>): Actor {
@@ -55,8 +55,8 @@ export function defaultSchoolEmail(studentId: string): string | null {
   return /^s[0-9]{7}[0-9a-z]$/.test(id) ? `${id.slice(1, 8)}-${id.slice(8)}@${SCHOOL_DOMAIN}` : null;
 }
 const emailTaken = (error: unknown) => error instanceof Error && error.message.includes('members.email');
-const emailConflict = (): Failure => ({ ok: false, status: 409, error: '此電郵已被其他成員使用。' });
-const googleDenied = (): Failure => ({ ok: false, status: 401, error: '此 Google 帳號不能登入學會。' });
+const emailConflict = (): Failure => ({ ok: false, status: 409, error: '此郵箱已被其他成員使用。' });
+const googleDenied = (): Failure => ({ ok: false, status: 401, error: '此 Google 賬號不能登錄學會。' });
 export function validStudentId(value: unknown): value is string { return typeof value === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(value); }
 export function validPassword(value: unknown, isNew = false): value is string {
   return typeof value === 'string' && [...value].length >= (isNew ? 12 : 1) && new TextEncoder().encode(value).length <= 72;
@@ -111,7 +111,7 @@ export class AccountService {
   }
   login(studentId: string, password: string): Promise<LoginResult> {
     return this.exclusive(async () => {
-      if (!validStudentId(studentId) || !validPassword(password)) return bad('請輸入有效學號與密碼；密碼最多 72 bytes。');
+      if (!validStudentId(studentId) || !validPassword(password)) return bad('請輸入有效的學號和密碼。');
       const row = await this.row(studentId);
       // Same bcrypt cost whether or not the account has a password, so timing does not reveal it.
       const hasPassword = usablePassword(row?.password_hash);
@@ -133,7 +133,7 @@ export class AccountService {
   }
   changePassword(studentId: string, sessionId: string, current: string, next: string): Promise<LoginResult> {
     return this.exclusive(async () => {
-      if (!validPassword(current) || !validPassword(next, true)) return bad('新密碼至少 12 個字元，UTF-8 長度最多 72 bytes。');
+      if (!validPassword(current) || !validPassword(next, true)) return bad('新密碼至少 12 個字符，且不能過長。');
       const row = await this.row(studentId); const now = this.now();
       if (!row || row.active !== 1) return denied();
       const session = await this.db.prepare('SELECT id FROM auth_sessions WHERE id = ? AND member_id = ? AND session_version = ? AND expires_at > ?').bind(sessionId, row.id, row.session_version, now).first();
@@ -158,9 +158,9 @@ export class AccountService {
   create(input: NewMember, adminId: string): Promise<Result<{ member: AdminMember; initialPassword?: string }>> {
     return this.exclusive(async () => {
       if (!await this.admin(adminId)) return forbidden();
-      if (!validProfile(input)) return bad('請檢查學號、姓名、班別與角色。');
+      if (!validProfile(input)) return bad('請檢查學號、姓名、班級與角色。');
       const email = input.email === undefined ? (input.role === 'member' ? defaultSchoolEmail(input.studentId) : null) : normalizeEmail(input.email);
-      if (email === undefined) return bad('請輸入有效的電郵地址。');
+      if (email === undefined) return bad('請輸入有效的郵箱地址。');
       if (await this.row(input.studentId)) return { ok: false, status: 409, error: '此學號已存在。' };
       const isAdmin = input.role === 'admin';
       const initialPassword = isAdmin ? randomPassword() : undefined;
@@ -182,13 +182,13 @@ export class AccountService {
   update(studentId: string, adminId: string, patch: MemberPatch): Promise<Result<{ member: AdminMember }>> {
     return this.exclusive(async () => {
       if (!await this.admin(adminId)) return forbidden();
-      const row = await this.row(studentId); if (!row) return { ok: false, status: 404, error: '找不到此帳號。' };
+      const row = await this.row(studentId); if (!row) return { ok: false, status: 404, error: '找不到此賬號。' };
       const keys = Object.keys(patch);
-      if (!keys.length || keys.some(key => !['name', 'className', 'role', 'active', 'email'].includes(key))) return bad('沒有可更新的欄位，或包含不允許的欄位。');
+      if (!keys.length || keys.some(key => !['name', 'className', 'role', 'active', 'email'].includes(key))) return bad('沒有可更新的內容，或包含不允許修改的項目。');
       const name = patch.name ?? row.name; const className = patch.className ?? row.class_name; const role = patch.role ?? row.role;
-      if (!validProfile({ studentId, name, className, role }) || (patch.active !== undefined && typeof patch.active !== 'boolean')) return bad('帳號資料格式不正確。');
+      if (!validProfile({ studentId, name, className, role }) || (patch.active !== undefined && typeof patch.active !== 'boolean')) return bad('賬號數據格式不正確。');
       const email = patch.email === undefined ? row.email : normalizeEmail(patch.email);
-      if (email === undefined) return bad('請輸入有效的電郵地址。');
+      if (email === undefined) return bad('請輸入有效的郵箱地址。');
       const active = patch.active === undefined ? row.active : Number(patch.active);
       const revoke = active !== row.active || role !== row.role ? 1 : 0;
       // An administrator turned student loses the password: students sign in only with Google.
@@ -215,7 +215,7 @@ export class AccountService {
   resetPassword(studentId: string, adminId: string): Promise<Result<{ member: AdminMember; initialPassword: string }>> {
     return this.exclusive(async () => {
       if (!await this.admin(adminId)) return forbidden();
-      const row = await this.row(studentId); if (!row) return { ok: false, status: 404, error: '找不到此帳號。' };
+      const row = await this.row(studentId); if (!row) return { ok: false, status: 404, error: '找不到此賬號。' };
       if (row.role === 'member') return noStudentPassword();
       const initialPassword = randomPassword(); const passwordHash = await this.passwords.hash(initialPassword);
       const operation = crypto.randomUUID(); const now = this.now();
@@ -267,8 +267,8 @@ export class AccountService {
   unlinkGoogle(studentId: string, adminId: string): Promise<Result<{ member: AdminMember }>> {
     return this.exclusive(async () => {
       if (!await this.admin(adminId)) return forbidden();
-      const row = await this.row(studentId); if (!row) return { ok: false, status: 404, error: '找不到此帳號。' };
-      if (row.google_sub === null) return { ok: false, status: 409, error: '此帳號尚未綁定 Google。' };
+      const row = await this.row(studentId); if (!row) return { ok: false, status: 404, error: '找不到此賬號。' };
+      if (row.google_sub === null) return { ok: false, status: 409, error: '此賬號尚未綁定 Google。' };
       const operation = crypto.randomUUID(); const now = this.now();
       const results = await this.db.batch([
         this.db.prepare(`UPDATE members SET google_sub = NULL, session_version = session_version + 1, auth_revision = auth_revision + 1, last_operation = ?

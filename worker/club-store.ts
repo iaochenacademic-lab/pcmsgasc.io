@@ -7,8 +7,8 @@ export function json(value: unknown, status = 200) { return Response.json(value,
 export function fail(message: string, status = 400): never { throw json({error:message},status); }
 export async function body(request: Request): Promise<Row> {
   let value: unknown;
-  try { value = await request.json(); } catch { fail('請提交有效的 JSON 資料。'); }
-  if (!value || typeof value!=='object' || Array.isArray(value)) fail('資料格式不正確。');
+  try { value = await request.json(); } catch { fail('請提交有效的 JSON 數據。'); }
+  if (!value || typeof value!=='object' || Array.isArray(value)) fail('數據格式不正確。');
   return value as Row;
 }
 export function string(value: unknown, label: string, max = 200, optional = false): string {
@@ -34,9 +34,9 @@ export async function one<T = Row>(db:Db,sql:string,...values:unknown[]): Promis
 }
 export async function cycle(db:Db,id?:string | null): Promise<Cycle> {
   const value=await one<Cycle>(db,`SELECT * FROM cycles WHERE ${id ? 'id=?':"status='active'"}`, ...(id ? [id]:[]));
-  if (!value) fail('找不到計分週期。',404); return value;
+  if (!value) fail('找不到這一段。',404); return value;
 }
-export function writable(value:Cycle) { if(value.status!=='active') fail('這個週期已封存，只能查閱。',409); }
+export function writable(value:Cycle) { if(value.status!=='active') fail('這一段已封存，只能查看。',409); }
 export async function studentMember(db:Db,id:unknown) {
   const memberId=string(id,'成員編號',100);
   const member=await one<{id:string;joinedAt:number}>(db,"SELECT id,joined_at FROM members WHERE id=? AND role='member'",memberId);
@@ -65,12 +65,12 @@ export async function transact(db:Db,statements:D1PreparedStatement[]) {
   try { return await db.batch(statements); }
   catch(error) {
     const message=error instanceof Error ? error.message : '';
-    if(message.includes('club_cycle_archived')) fail('這個週期已封存，只能查閱。',409);
-    if(message.includes('club_admin_required')) fail('需要有效管理員帳號。',403);
+    if(message.includes('club_cycle_archived')) fail('這一段已封存，只能查看。',409);
+    if(message.includes('club_admin_required')) fail('需要有效管理員賬號。',403);
     if(message.includes('club_class_unavailable')) fail('課次已取消或封存。',409);
     if(message.includes('club_threshold_overlap')) fail('紅黃線重疊，請先修正門檻再結算。',409);
-    if(message.includes('club_no_scores')) fail('尚無有效計分紀錄，不可進行資格結算。',409);
-    if(message.includes('UNIQUE constraint failed')) fail('資料已變更或已處理，請重新整理。',409);
+    if(message.includes('club_no_scores')) fail('尚無有效計分記錄，不可進行資格結算。',409);
+    if(message.includes('UNIQUE constraint failed')) fail('數據已變更或已處理，請刷新。',409);
     throw error;
   }
 }
@@ -131,7 +131,7 @@ export interface Rankings {
 export async function rankings(db:Db,cycleId?:string|null,snapshotId?:string|null): Promise<Rankings> {
   if(snapshotId) {
     const snap=await one<Row>(db,'SELECT * FROM ranking_snapshots WHERE id=?',snapshotId);
-    if(!snap) fail('找不到排行快照。',404);
+    if(!snap) fail('找不到排行記錄。',404);
     const snapshots=await all<Row>(db,'SELECT id,kind,class_id,created_at,cutoff_at FROM ranking_snapshots WHERE cycle_id=? ORDER BY created_at DESC LIMIT 100',snap.cycleId);
     return {cycle:await cycle(db,snap.cycleId as string),snapshotId:snap.id as string,rows:JSON.parse(snap.rowsJson as string) as RankRow[],
       redScore:snap.redScore as number|null,yellowScore:snap.yellowScore as number|null,hasScores:!!snap.hasScores,overlap:!!snap.overlap,snapshots};

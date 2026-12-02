@@ -12,7 +12,7 @@ function ownPending(ranks:Rankings,actor:Actor):Rankings {
 }
 
 export async function handleBusiness(request: Request, env: Env, actor: Actor, path: string): Promise<Response | null> {
-  if(!actor.active) fail('帳號已停用。',403);
+  if(!actor.active) fail('賬號已停用。',403);
   if(actor.mustChangePassword) fail('請先完成首次更改密碼。',403);
   const url=new URL(request.url),db=env.DB,cycleId=url.searchParams.get('cycleId');
   if(path.startsWith('/api/admin/')) {
@@ -36,7 +36,7 @@ export async function handleBusiness(request: Request, env: Env, actor: Actor, p
   if(path==='/api/classes') return json({classes:await listClasses(db,actor,config.id)});
   if(path==='/api/events') return json({events:await listEvents(db,actor,config.id)});
   const requestedMember=url.searchParams.get('memberId');
-  if(requestedMember && actor.role!=='admin' && requestedMember!==actor.id) fail('只能查閱自己的積分紀錄。',403);
+  if(requestedMember && actor.role!=='admin' && requestedMember!==actor.id) fail('只能查看自己的積分記錄。',403);
   const memberId=actor.role==='admin' && requestedMember ? requestedMember:actor.id;
   const ledger=await all<{id:number;cycleId:string;memberId:string;sourceType:string;sourceId:string;delta:number;reason:string;createdAt:number}>(db,
     'SELECT id,cycle_id,member_id,source_type,source_id,delta,reason,created_at FROM score_ledger WHERE cycle_id=? AND member_id=? ORDER BY id DESC',config.id,memberId);

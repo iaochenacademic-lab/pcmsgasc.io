@@ -26,7 +26,7 @@ export default {
       return protectResponse(await refreshCookie(request, env, response), true);
     } catch (error) {
       let response = error instanceof Response ? error : error instanceof SyntaxError
-        ? httpError(400, '資料格式不正確。') : httpError(500, '暫時無法完成操作，請稍後重試。');
+        ? httpError(400, '數據格式不正確。') : httpError(500, '暫時無法完成操作，請稍後重試。');
       // Never log request bodies, identity records, or authentication errors.
       if (authenticated) {
         try { response = await refreshCookie(request, env, response); } catch { /* revocation wins over renewal */ }

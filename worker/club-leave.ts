@@ -79,13 +79,13 @@ export async function adminLeave(request:Request,env:Env,actor:Actor,path:string
   const decision=path.match(/^\/api\/admin\/leave\/([^/]+)\/decision$/);
   if(decision && request.method==='POST') {
     const data=await body(request);
-    if(typeof data.approve!=='boolean') fail('請指定核准或退回。');
+    if(typeof data.approve!=='boolean') fail('請指定批准或駁回。');
     const approve=data.approve,note=string(data.note,'審核說明',1000,approve);
     const leave=await one<LeaveRequest>(db,'SELECT * FROM leave_requests WHERE id=?',decision[1]);
     if(!leave) fail('找不到請假申請。',404);
     if(leave.status!=='pending') fail('這筆申請已處理。',409);
     const item=await getClass(db,leave.classId); writable(await cycle(db,item.cycleId));
-    const now=Date.now(),changeId=crypto.randomUUID(),why=note || '核准請假申請';
+    const now=Date.now(),changeId=crypto.randomUUID(),why=note || '批准請假申請';
     const result=await transact(db,[q(db,"UPDATE leave_requests SET status=?,decided_at=?,decided_by=?,decision_note=? WHERE id=? AND status='pending'",
         approve ? 'approved':'rejected',now,actor.id,note,leave.id),
       auditAfterChange(db,actor,item.cycleId,approve ? 'leave.approve':'leave.reject',leave.id,why,now,changeId),

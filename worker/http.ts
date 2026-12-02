@@ -9,9 +9,9 @@ export async function checkWriteRequest(request: Request): Promise<Request> {
   if (request.headers.get('Origin') !== new URL(request.url).origin) {
     throw httpError(403, '請從本站頁面提交操作。');
   }
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) throw httpError(405, '不支援此操作。');
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) throw httpError(405, '不支持此操作。');
   if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') {
-    throw httpError(415, '請提交 JSON 格式的資料。');
+    throw httpError(415, '請提交 JSON 格式的數據。');
   }
   if (Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) throw httpError(413, '提交內容過長。');
   const reader = request.body?.getReader();

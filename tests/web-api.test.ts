@@ -17,13 +17,13 @@ describe('browser API and input boundaries', () => {
   it('requests reauthentication when a protected request loses its session', async () => {
     const windowEvents = new EventTarget(); const expired = vi.fn(); windowEvents.addEventListener('session-expired', expired);
     vi.stubGlobal('window', windowEvents);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: '登入已失效，請重新登入。' }, { status: 401 })));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: '登錄已失效，請重新登錄。' }, { status: 401 })));
     await expect(api('/api/ledger')).rejects.toBeInstanceOf(ApiError);
     expect(expired).toHaveBeenCalledOnce();
   });
   it('returns a Chinese connectivity error without changing a failed write into success', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
-    await expect(api('/api/admin/adjustments', 'POST', {})).rejects.toThrow('暫時無法連線');
+    await expect(api('/api/admin/adjustments', 'POST', {})).rejects.toThrow('暫時無法連接');
   });
   it('does not sign out a valid session for an incorrect current password', async () => {
     const windowEvents = new EventTarget(); const expired = vi.fn(); windowEvents.addEventListener('session-expired', expired);
@@ -36,7 +36,7 @@ describe('browser API and input boundaries', () => {
   });
   it('does not present a non-JSON response as a successful operation', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>unavailable</html>')));
-    await expect(api('/api/admin/members', 'POST', {})).rejects.toThrow('伺服器回應無法讀取');
+    await expect(api('/api/admin/members', 'POST', {})).rejects.toThrow('服務器響應無法讀取');
   });
   it('converts visible decimal points to integer hundredths without accepting extra precision', () => {
     const form = new FormData(); form.set('points', '2.5'); expect(pointsFromField(form, 'points')).toBe(250);

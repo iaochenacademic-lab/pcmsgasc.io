@@ -111,18 +111,18 @@ describe('club rules through HTTP and actual SQLite', () => {
     const ranks=(await call('/api/rankings')).data;
     expect(ranks.rows[0].score).toBe(0);
     expect(ranks.hasScores).toBe(true);
-    await call('/api/admin/settings','PATCH',{cutoffAt:Date.now(),reason:'設定截止'});
+    await call('/api/admin/settings','PATCH',{cutoffAt:Date.now(),reason:'設置截止'});
     at('12:51:00');
     await call(`/api/admin/classes/${id}`,'PATCH',{status:'cancelled',reason:'課次取消'});
     expect((await call('/api/rankings')).data.hasScores).toBe(false);
-    const settlement=await call('/api/admin/settlement','POST',{reason:'依截止時的有效紀錄審查'});
+    const settlement=await call('/api/admin/settlement','POST',{reason:'依截止時的有效記錄審查'});
     expect(settlement.status).toBe(201);
     expect((await call(`/api/rankings?snapshotId=${settlement.data.snapshotId}`)).data.hasScores).toBe(true);
   });
   it('corrects closed attendance without residual points and hides leave/note from other students', async () => {
     const id = await createClass(); const other = fixture.member('b');
     await close(id);
-    await call(`/api/admin/classes/${id}/attendance`,'PUT',{memberId:student.id,status:'sick_leave',shared:false,note:'PRIVATE-MEDICAL-NOTE',reason:'核准補登'});
+    await call(`/api/admin/classes/${id}/attendance`,'PUT',{memberId:student.id,status:'sick_leave',shared:false,note:'PRIVATE-MEDICAL-NOTE',reason:'批准補登'});
     expect((await call('/api/ledger','GET',undefined,student)).data.score).toBe(0);
     const mine = await call('/api/classes','GET',undefined,student);
     expect(mine.data.classes[0].myAttendance.note).toBe('PRIVATE-MEDICAL-NOTE');
@@ -170,7 +170,7 @@ describe('club rules through HTTP and actual SQLite', () => {
   it('freezes cutoff scores, rejects threshold overlap and decisions never cascade', async () => {
     fixture.member('b'); fixture.member('c');
     await adjustment('a',100); await adjustment('b',50); await adjustment('c',-100);
-    await call('/api/admin/settings','PATCH',{yellowScore:50,cutoffAt:Date.now(),reason:'設定結算'});
+    await call('/api/admin/settings','PATCH',{yellowScore:50,cutoffAt:Date.now(),reason:'設置結算'});
     expect((await call('/api/admin/settlement','POST',{reason:'結算'})).status).toBe(409);
     await call('/api/admin/settings','PATCH',{yellowScore:200,reason:'修正門檻'});
     at('12:51:00'); await adjustment('c',1000);
@@ -378,7 +378,7 @@ describe('club rules through HTTP and actual SQLite', () => {
     const id = await createClass(); const current = await code(id); const path = `/api/admin/classes/${id}/signin`;
     expect((await call(path,'PATCH',{open:false,reason:'人已到齊'})).data.class.checkinClosedAt).toBe(Date.now());
     expect((await call('/api/checkin','POST',{classId:id,code:current},student)).status).toBe(409);
-    expect((await call(path,'PATCH',{open:false,reason:'重複送出'})).status).toBe(409);
+    expect((await call(path,'PATCH',{open:false,reason:'重複提交'})).status).toBe(409);
     expect((await call(`/api/admin/classes/${id}/attendance`,'PUT',{memberIds:['a'],status:'present',reason:'人工補登'})).status).toBe(200);
     expect((await call(path,'PATCH',{open:true,reason:'有人遲來'})).data.class.checkinClosedAt).toBeNull();
     const b = fixture.member('b');
@@ -489,7 +489,7 @@ describe('club rules through HTTP and actual SQLite', () => {
     expect((await call('/api/admin/settings','PATCH',{scorePresent:0.5,reason:'錯誤分值'})).status).toBe(400);
   });
   it('carries red line and score settings into a new cycle', async () => {
-    await call('/api/admin/settings','PATCH',{redCount:3,scorePresent:100,scoreEvent:80,reason:'本期設定'});
+    await call('/api/admin/settings','PATCH',{redCount:3,scorePresent:100,scoreEvent:80,reason:'本期設置'});
     const created = await call<{cycle:object}>('/api/admin/cycles','POST',{name:'下一期',reason:'學期結束'});
     expect(created.status).toBe(201);
     expect(created.data.cycle).toMatchObject({status:'active',redCount:3,scorePresent:100,scoreLate:-100,scoreAbsent:-200,scoreShare:200,scoreEvent:80});
@@ -509,15 +509,15 @@ describe('club rules through HTTP and actual SQLite', () => {
     }
     const ranks = await csv('rankings');
     expect(ranks.type).toBe('text/csv; charset=utf-8');
-    expect(ranks.text.startsWith('﻿名次,姓名,學號,班別,積分,待定,免面試達標\r\n')).toBe(true);
+    expect(ranks.text.startsWith('﻿名次,姓名,學號,班級,積分,待定,免面試\r\n')).toBe(true);
     expect(ranks.text).toContain('1,測試a,test-a,測試班,2.5,,\r\n');
     expect(ranks.text).toContain(`2,"'=HYPERLINK(""x"")",test-b,測試班,-2,是,\r\n`);
     const attendance = await csv('attendance');
-    expect(attendance.text.split('\r\n')[0]).toBe('﻿日期,課次,課次狀態,姓名,學號,班別,出勤,分享,簽到時間,備註');
+    expect(attendance.text.split('\r\n')[0]).toBe('﻿日期,課次,課次狀態,姓名,學號,班級,出勤,分享,簽到時間,備註');
     expect(attendance.text).toContain(`2026-10-16,議題討論,已結課,測試a,test-a,測試班,出席,是,,"'+1 分享, ""引號"""\r\n`);
     expect(attendance.text).toContain('測試班,缺席,否,,\r\n');
     const ledger = await csv('ledger');
-    expect(ledger.text.split('\r\n')[0]).toBe('﻿時間,姓名,學號,班別,類別,說明,分數變動');
+    expect(ledger.text.split('\r\n')[0]).toBe('﻿時間,姓名,學號,班級,類別,說明,分數變動');
     expect(ledger.text).toMatch(/2026-10-16 12:50,測試a,test-a,測試班,課堂積分,核對完成,2\.5\r\n/);
     expect(ledger.text).toMatch(/,-2\r\n/);
     expect((await csv('members')).status).toBe(400);

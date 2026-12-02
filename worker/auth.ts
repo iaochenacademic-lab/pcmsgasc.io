@@ -42,7 +42,7 @@ async function sessionMember(request: Request, env: Env): Promise<SessionMember 
 }
 export async function requireActor(request: Request, env: Env, allowMustChange = false): Promise<Actor> {
   const row = await sessionMember(request, env);
-  if (!row) throw fail(401, '登入已失效，請重新登入。');
+  if (!row) throw fail(401, '登錄已失效，請重新登錄。');
   const actor = toActor(row);
   if (!allowMustChange && actor.mustChangePassword) throw fail(403, '請先更改初始密碼。');
   return actor;
@@ -60,21 +60,21 @@ export async function refreshCookie(request: Request, env: Env, response: Respon
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 async function readJson(request: Request): Promise<Record<string, unknown>> {
-  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw fail(415, '請以 JSON 格式傳送資料。');
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) throw fail(415, '請以 JSON 格式提交數據。');
   if (!request.body) return {};
   const reader = request.body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
   try {
     while (true) {
       const { value, done } = await reader.read(); if (done) break;
-      size += value.byteLength; if (size > 8192) { await reader.cancel(); throw fail(413, '資料內容過大。'); }
+      size += value.byteLength; if (size > 8192) { await reader.cancel(); throw fail(413, '數據內容過大。'); }
       chunks.push(value);
     }
     const bytes = new Uint8Array(size); let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
     const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw fail(400, '資料格式不正確。');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw fail(400, '數據格式不正確。');
     return parsed as Record<string, unknown>;
-  } catch (error) { if (error instanceof Response) throw error; throw fail(400, '資料格式不正確。'); }
+  } catch (error) { if (error instanceof Response) throw error; throw fail(400, '數據格式不正確。'); }
 }
 async function loginResponse(result: LoginResult, env: Env): Promise<Response> {
   if (!result.ok) return fail(result.status, result.error);
@@ -88,7 +88,7 @@ async function dispatch(request: Request, env: Env, path: string): Promise<Respo
   if (path === '/api/auth/login') {
     if (request.method !== 'POST') return fail(405, '此操作僅接受 POST。');
     const body = await readJson(request);
-    if (!validStudentId(body.studentId) || !validPassword(body.password)) return fail(400, '請輸入有效學號與密碼；密碼最多 72 bytes。');
+    if (!validStudentId(body.studentId) || !validPassword(body.password)) return fail(400, '請輸入有效的學號和密碼。');
     return loginResponse(await env.AUTH.getByName(body.studentId).login(body.studentId, body.password), env);
   }
   if (path === '/api/auth/logout') {
@@ -107,13 +107,13 @@ async function dispatch(request: Request, env: Env, path: string): Promise<Respo
     if (request.method !== 'POST') return fail(405, '此操作僅接受 POST。');
     const actor = await requireActor(request, env, true); const sessionId = await readSessionId(request, env);
     const body = await readJson(request);
-    if (!validPassword(body.currentPassword) || !validPassword(body.newPassword, true)) return fail(400, '新密碼至少 12 個字元，UTF-8 長度最多 72 bytes。');
+    if (!validPassword(body.currentPassword) || !validPassword(body.newPassword, true)) return fail(400, '新密碼至少 12 個字符，且不能過長。');
     return loginResponse(await env.AUTH.getByName(actor.studentId).changePassword(actor.studentId, sessionId!, body.currentPassword, body.newPassword), env);
   }
   const memberMatch = path.match(/^\/api\/admin\/members\/([A-Za-z0-9_-]+)(\/reset-password|\/unlink-google)?$/);
   if (path !== '/api/admin/members' && !memberMatch) return null;
   const actor = await requireActor(request, env);
-  if (actor.role !== 'admin') throw fail(403, '只有管理員可以管理帳號。');
+  if (actor.role !== 'admin') throw fail(403, '只有管理員可以管理賬號。');
   if (path === '/api/admin/members') {
     if (request.method === 'GET') {
       // google_sub is read only to derive googleLinked; the Google ID itself never leaves the server.
@@ -124,13 +124,13 @@ async function dispatch(request: Request, env: Env, path: string): Promise<Respo
     const body = await readJson(request);
     if (!validStudentId(body.studentId) || typeof body.name !== 'string' || typeof body.className !== 'string'
       || (body.role !== undefined && body.role !== 'member' && body.role !== 'admin') || (body.joinedAt !== undefined && typeof body.joinedAt !== 'number')
-      || (body.email !== undefined && body.email !== null && typeof body.email !== 'string')) return fail(400, '帳號資料格式不正確。');
+      || (body.email !== undefined && body.email !== null && typeof body.email !== 'string')) return fail(400, '賬號數據格式不正確。');
     const input: NewMember = { studentId: body.studentId, name: body.name, className: body.className, role: body.role ?? 'member', joinedAt: body.joinedAt,
       ...(body.email === undefined ? {} : { email: body.email as string | null }) };
     return resultResponse(await env.AUTH.getByName(input.studentId).create(input, actor.id), 201);
   }
   const target = await env.DB.prepare('SELECT student_id FROM members WHERE id = ?').bind(memberMatch![1]).first<{ student_id: string }>();
-  if (!target) return fail(404, '找不到此帳號。');
+  if (!target) return fail(404, '找不到此賬號。');
   if (memberMatch![2]) {
     if (request.method !== 'POST') return fail(405, '此操作僅接受 POST。');
     const account = env.AUTH.getByName(target.student_id);
