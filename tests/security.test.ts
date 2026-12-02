@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { checkWriteRequest, protectResponse } from '../worker/http';
+import { canonicalRedirect, checkWriteRequest, protectResponse } from '../worker/http';
+
+describe('canonical host', () => {
+  it('permanently redirects www to the bare domain, keeping path and query', () => {
+    const response = canonicalRedirect(new Request('https://www.pcmun.org/api/auth/google/start?x=1'));
+    expect(response?.status).toBe(301);
+    expect(response?.headers.get('location')).toBe('https://pcmun.org/api/auth/google/start?x=1');
+  });
+  it('leaves the bare domain and other hosts alone', () => {
+    for (const url of ['https://pcmun.org/', 'https://pcmsgasc-club.example.workers.dev/', 'http://localhost:8787/', 'http://127.0.0.1:8787/x']) expect(canonicalRedirect(new Request(url))).toBeNull();
+  });
+  it('upgrades plain http to https (and drops www) in one hop, so sign-in uses the registered https address', () => {
+    for (const [from, to] of [
+      ['http://pcmun.org/api/auth/google/start', 'https://pcmun.org/api/auth/google/start'],
+      ['http://www.pcmun.org/?a=1', 'https://pcmun.org/?a=1'],
+      ['http://pcmsgasc-club.example.workers.dev/', 'https://pcmsgasc-club.example.workers.dev/'],
+    ]) {
+      const response = canonicalRedirect(new Request(from));
+      expect(response?.status).toBe(301); expect(response?.headers.get('location')).toBe(to);
+    }
+  });
+});
 
 describe('HTTP boundary', () => {
   it('rejects cross-site writes before any data changes', async () => {
@@ -28,5 +49,8 @@ describe('HTTP boundary', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+  it('tells browsers to keep using https for a year', () => {
+    expect(protectResponse(new Response('page'), false).headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
   });
 });

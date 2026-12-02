@@ -2,11 +2,13 @@ import type { Env } from './env';
 import { handleAuth, requireActor, refreshCookie } from './auth';
 import { handleBusiness } from './business';
 import { handleGoogle } from './google-auth';
-import { checkWriteRequest, httpError, protectResponse } from './http';
+import { canonicalRedirect, checkWriteRequest, httpError, protectResponse } from './http';
 export { Account } from './account';
 
 export default {
   async fetch(originalRequest: Request, env: Env): Promise<Response> {
+    const redirect = canonicalRedirect(originalRequest);
+    if (redirect) return redirect;
     const path = new URL(originalRequest.url).pathname;
     if (!path.startsWith('/api/')) return protectResponse(await env.ASSETS.fetch(originalRequest), false);
     let request = originalRequest;
