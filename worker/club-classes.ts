@@ -21,6 +21,33 @@ function times(data:Row) {
   if(!(opensAt<lateAt && lateAt<closesAt)) fail('簽到開始、遲到、結束時間須按先後順序。');
   return {date,opensAt,lateAt,closesAt};
 }
+// Leave asked by date before its class existed. Publishing a class on that date attaches
+// the date's open requests (not those whose day has passed: they are void) and records
+// the approved ones. `gate` makes the statements depend on an earlier write in the batch.
+const macauToday=(now:number)=>new Date(now+8*3600_000).toISOString().slice(0,10);
+function attachLeave(db:Db,classId:string,date:string,actorId:string,now:number,gate='1') {
+  return [q(db,`UPDATE leave_requests SET class_id=? WHERE class_id IS NULL AND leave_date=? AND leave_date>=?
+      AND status IN ('pending','approved') AND ${gate}`,classId,date,macauToday(now)),
+    q(db,`INSERT INTO attendance(class_id,member_id,status,shared,note,checked_in_at,updated_at,actor_id,reason)
+      SELECT class_id,member_id,kind,0,reason,NULL,?,?,'提前請假' FROM leave_requests WHERE class_id=? AND leave_date=? AND status='approved' AND ${gate}
+      ON CONFLICT(class_id,member_id) DO UPDATE SET status=excluded.status,note=excluded.note,updated_at=excluded.updated_at,actor_id=excluded.actor_id,reason=excluded.reason`,
+      now,actorId,classId,date)];
+}
+// Leave by date for another day leaves the class again (with any attendance it recorded,
+// which only a draft class can have before check-in), ready for a later class on its date.
+function detachLeave(db:Db,classId:string,keepDate:string|null,gate:string,removeAttendance:boolean) {
+  const other=keepDate===null ? '':' AND leave_date<>?',values=keepDate===null ? []:[keepDate];
+  return [...(removeAttendance ? [q(db,`DELETE FROM attendance WHERE class_id=? AND member_id IN (SELECT member_id FROM leave_requests
+      WHERE class_id=? AND leave_date IS NOT NULL${other} AND status='approved') AND ${gate}`,classId,classId,...values)]:[]),
+    q(db,`UPDATE leave_requests SET class_id=NULL WHERE class_id=? AND leave_date IS NOT NULL${other} AND ${gate}`,classId,...values)];
+}
+// Check-in opens by itself when its time starts: a draft class in the cycle in progress
+// becomes open, with opened_at fixed to its opening time so the check-in code is the
+// same however many requests race to open it. An admin can still open a class early.
+export function openDueClasses(db:Db,now:number) {
+  return q(db,`UPDATE classes SET status='open',opened_at=opens_at WHERE status='draft' AND opens_at<=?
+    AND cycle_id IN (SELECT id FROM cycles WHERE status='active')`,now).run();
+}
 export async function getClass(db:Db,id:string) {
   const value=await one<ClubClass>(db,'SELECT * FROM classes WHERE id=?',id);
   if(!value) fail('找不到課次。',404); return value;
@@ -96,7 +123,8 @@ export async function adminClasses(request:Request,env:Env,actor:Actor,path:stri
   if(path==='/api/admin/classes' && request.method==='POST') {
     const data=await body(request),config=await cycle(db),id=crypto.randomUUID(),when=times(data),title=string(data.title,'課次名稱');
     await transact(db,[audit(db,actor,config.id,'class.create',id,'創建課次'),
-      q(db,`INSERT INTO classes(id,cycle_id,title,date,opens_at,late_at,closes_at) VALUES(?,?,?,?,?,?,?)`,id,config.id,title,when.date,when.opensAt,when.lateAt,when.closesAt)]);
+      q(db,`INSERT INTO classes(id,cycle_id,title,date,opens_at,late_at,closes_at) VALUES(?,?,?,?,?,?,?)`,id,config.id,title,when.date,when.opensAt,when.lateAt,when.closesAt),
+      ...attachLeave(db,id,when.date,actor.id,Date.now())]);
     return json({class:await getClass(db,id)},201);
   }
   const match=path.match(/^\/api\/admin\/classes\/([^/]+)(?:\/(code|attendance|close|signin))?$/);
@@ -121,6 +149,9 @@ export async function adminClasses(request:Request,env:Env,actor:Actor,path:stri
       opened_at=CASE WHEN ?='open' THEN COALESCE(opened_at,?) ELSE opened_at END WHERE id=? AND status=?`,
       data.title===undefined ? item.title:string(data.title,'課次名稱'),when.date,when.opensAt,when.lateAt,when.closesAt,nextStatus,nextStatus,now,item.id,item.status),
       auditAfterChange(db,actor,item.cycleId,'class.update',item.id,why,now,changeId)];
+    const changed=`EXISTS(SELECT 1 FROM club_audit WHERE id='${changeId}')`;
+    if(nextStatus==='cancelled') statements.push(...detachLeave(db,item.id,null,changed,false));
+    else if(when.date!==item.date) statements.push(...detachLeave(db,item.id,when.date,changed,true),...attachLeave(db,item.id,when.date,actor.id,now,changed));
     if(nextStatus==='cancelled') statements.push(q(db,`UPDATE score_sources SET amount=0,effective=0,reason=?,actor_id=?,updated_at=?
       WHERE source_type='class' AND source_id=? AND EXISTS(SELECT 1 FROM club_audit WHERE id=?)`,why,actor.id,now,item.id,changeId));
     if(item.status==='closed') statements.push(snapshot(db,{id:crypto.randomUUID(),cycleId:item.cycleId,classId:item.id,kind:'class',actorId:actor.id,now,cutoff:now,

@@ -235,7 +235,6 @@ tbody tr:hover { background: var(--subtle); }
 .google-button { width: 100%; justify-content: center; gap: 10px; min-height: 44px; margin-top: 12px; font-weight: 600; text-decoration: none; }
 .google-mark { width: 18px; height: 18px; flex: none; }
 .member-email { font-size: 13px; overflow-wrap: anywhere; }
-.auth-hint { margin: 8px 0 0; font-size: 13px; text-align: center; }
 .password-login { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
 .password-login summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 .password-login[open] summary { margin-bottom: 14px; }
@@ -281,3 +280,18 @@ tbody tr:hover { background: var(--subtle); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Searchable student picker (ui.tsx MemberPicker) */
+.picker { position: relative; }
+.picker-button { text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 28px; background-image: linear-gradient(45deg, transparent 50%, var(--fg-soft) 50%), linear-gradient(135deg, var(--fg-soft) 50%, transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.picker-panel { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; margin-top: 4px; padding: 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); box-shadow: 0 8px 24px rgb(29 43 69 / .14); }
+.picker-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.picker-list li { padding: 7px 10px; border-radius: 4px; cursor: pointer; }
+.picker-list li.picker-active { background: var(--hover); }
+.picker-list li[aria-selected="true"] { font-weight: 600; }
+.picker-list li.picker-empty { color: var(--muted); cursor: default; }
+
+/* Question-and-answer notes (請假須知) */
+.faq { margin: 0; }
+.faq dt { font-weight: 600; margin-top: 12px; }
+.faq dd { margin: 2px 0 0; color: var(--fg-soft); }

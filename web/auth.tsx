@@ -9,7 +9,7 @@ function PasswordInput({ name, autoComplete, minLength }: { name: string; autoCo
   return <span className="password-input"><input className="input" name={name} type={visible ? 'text' : 'password'} autoComplete={autoComplete} minLength={minLength} required/><button type="button" className="password-toggle" aria-label={visible ? '隱藏密碼' : '顯示密碼'} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={18}/> : <Eye size={18}/>}</button></span>;
 }
 const LOGIN_NOTICES: Record<string, { kind: string; text: string }> = {
-  denied: { kind: 'error', text: '這個 Google 賬號不能登錄學會。請確認使用學校賬號（@g.puiching.edu.mo）；如你是社員仍無法登錄，請聯繫管理員。' },
+  denied: { kind: 'error', text: '這個 Google 賬號不能登錄學會。請確認使用學校賬號（@g.puiching.edu.mo）；如你是學會成員仍無法登錄，請聯繫管理員。' },
   expired: { kind: 'warning', text: '登錄已超時，請再按一次“使用學校 Google 賬號登錄”。' },
   failed: { kind: 'error', text: '暫時無法完成 Google 登錄，請稍後再試。' },
   cancelled: { kind: 'warning', text: '已取消 Google 登錄。' },
@@ -27,14 +27,13 @@ function GoogleMark() {
 export function Login({ onUser }: { onUser: (user: Actor) => void }) {
   const [notice] = useState(takeLoginNotice);
   const message = notice ? LOGIN_NOTICES[notice] : null;
-  return <main className="auth-page"><section className="auth-panel"><div className="auth-panel-inner"><div className="auth-brand"><Logo size={48}/><span>國際議題研習學會</span></div><h2>登錄</h2><p className="muted">社員請使用學校 Google 賬號登錄。</p>
+  return <main className="auth-page"><section className="auth-panel"><div className="auth-panel-inner"><div className="auth-brand"><Logo size={48}/><span>國際議題研習學會</span></div><h2>登錄</h2><p className="muted">成員請使用學校 Google 賬號登錄。</p>
     {message && <Notice kind={message.kind}>{message.text}</Notice>}
     <a className="button google-button" href="/api/auth/google/start"><GoogleMark/>使用學校 Google 賬號登錄</a>
-    <p className="muted auth-hint">請選擇 @g.puiching.edu.mo 結尾的賬號。</p>
     <details className="password-login"><summary>管理員登錄</summary>
       <Form submit="登錄" onSubmit={async data => { const result = await api<{ user: Actor }>('/api/auth/login', 'POST', { studentId: String(data.get('studentId')).trim(), password: String(data.get('password')) }); onUser(result.user); }}><Field label="管理賬號"><input className="input" name="studentId" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64} required placeholder="請輸入管理賬號"/></Field><Field label="密碼"><PasswordInput name="password" autoComplete="current-password"/></Field></Form>
     </details>
-    <p className="muted auth-help">只有學會名單內的賬號可以登錄。無法登錄請聯繫管理員。</p></div></section></main>;
+    <p className="muted auth-help">只有學會成員可以登錄。無法登錄請聯繫管理員。</p></div></section></main>;
 }
 export function PasswordForm({ user, onUser }: { user: Actor; onUser: (user: Actor) => void }) {
   const toast = useToast(); const [version, setVersion] = useState(0);
@@ -50,7 +49,7 @@ export function PasswordForm({ user, onUser }: { user: Actor; onUser: (user: Act
 export function Account({ user, onUser, logout, forced = false }: { user: Actor; onUser: (user: Actor) => void; logout: () => void; forced?: boolean }) {
   const google = !forced && user.role === 'member';
   return <><PageHead title={forced ? '請先設置新密碼' : '賬號設置'} description={forced ? '首次登錄需要更換初始密碼。' : undefined}/><div className="grid grid-2"><section className="card">{google
-    ? <><h2 className="form-title">登錄方式</h2><Notice kind="success" title="使用學校 Google 賬號登錄">不需要密碼。這台設備會保持登錄，直到你按“退出登錄”。</Notice><p className="muted">在公用電腦上用完請退出登錄。要更換綁定的 Google 賬號，請聯繫管理員。</p></>
-    : <><SectionTitle/>{forced && <Notice kind="warning">改好密碼後才能使用其他功能。</Notice>}<PasswordForm user={user} onUser={onUser}/></>}</section><aside className="card"><h2>{user.name}</h2><dl className="detail-list"><div><dt>{user.role === 'admin' ? '賬號' : '學號'}</dt><dd>{user.studentId}</dd></div><div><dt>班級</dt><dd>{user.className || '—'}</dd></div><div><dt>身份</dt><dd>{user.role === 'admin' ? '管理員' : '學生'}</dd></div></dl><p className="muted">{google ? '' : '更改密碼後，其他設備需要重新登錄。'}姓名或班級有誤，請聯繫管理員。</p><button className="button" onClick={logout}>退出登錄</button></aside></div></>;
+    ? <><h2 className="form-title">登錄方式</h2><Notice kind="success" title="使用學校 Google 賬號登錄">設備將保持登錄直到退出。</Notice></>
+    : <><SectionTitle/>{forced && <Notice kind="warning">改好密碼後才能使用其他功能。</Notice>}<PasswordForm user={user} onUser={onUser}/></>}</section><aside className="card"><h2>{user.name}</h2><dl className="detail-list"><div><dt>賬號</dt><dd>{user.studentId}</dd></div><div><dt>班級</dt><dd>{user.className || '—'}</dd></div><div><dt>身份</dt><dd>{user.role === 'admin' ? '管理員' : '學生'}</dd></div></dl>{!google && <p className="muted">更改密碼後，其他設備需要重新登錄。</p>}<button className="button" onClick={logout}>退出登錄</button></aside></div></>;
 }
 function SectionTitle() { return <h2 className="form-title">變更密碼</h2>; }

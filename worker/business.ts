@@ -1,5 +1,5 @@
 import type { Actor, Env } from './env';
-import { adminClasses,checkin,listClasses } from './club-classes';
+import { adminClasses,checkin,listClasses,openDueClasses } from './club-classes';
 import { adminEvents,adjust,eventDetail,listEvents } from './club-events';
 import { adminCycles } from './club-cycles';
 import { exportCsv } from './club-export';
@@ -15,6 +15,7 @@ export async function handleBusiness(request: Request, env: Env, actor: Actor, p
   if(!actor.active) fail('賬號已停用。',403);
   if(actor.mustChangePassword) fail('請先完成首次更改密碼。',403);
   const url=new URL(request.url),db=env.DB,cycleId=url.searchParams.get('cycleId');
+  if(['/api/admin/classes','/api/checkin','/api/classes','/api/overview'].some(prefix=>path===prefix || path.startsWith(`${prefix}/`))) await openDueClasses(db,Date.now());
   if(path.startsWith('/api/admin/')) {
     if(actor.role!=='admin') fail('需要管理員權限。',403);
     if(path.startsWith('/api/admin/classes')) return adminClasses(request,env,actor,path);

@@ -77,3 +77,11 @@ export const formatTime = (value: number | null | undefined, onlyTime = false) =
 };
 export const formatDate = (value: string) => { const [year, month, day] = value.split('-').map(Number); return year && month && day ? monthDay(year, month, day) : value; };
 export const score = (value: number) => new Intl.NumberFormat('zh-Hant', { maximumFractionDigits: 2 }).format(value / 100);
+// Saves an admin CSV export (see worker/club-export.ts) under a dated Chinese file name.
+export async function downloadCsv(table: string, label: string, cycleId = '') {
+  const response = await fetch(`/api/admin/export.csv${query(cycleId, { table })}`, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? '導出失敗，請重試。');
+  const url = URL.createObjectURL(await response.blob()); const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = `${label}-${toDateInput(Date.now()).slice(0, 10)}.csv`; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

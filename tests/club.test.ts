@@ -68,8 +68,10 @@ describe('club rules through HTTP and actual SQLite', () => {
     expect((await call('/api/checkin','POST',{classId:id,code:first},student)).data.attendance.status).toBe('late');
   });
   it('only reveals the code of an opened class and rejects non-numeric codes', async () => {
+    at('12:00:00');
     const draft = await createClass(false);
     expect((await call(`/api/admin/classes/${draft}/code`)).status).toBe(409);
+    at('12:50:00');
     const id = await createClass();
     expect((await call('/api/checkin','POST',{classId:id,code:'1.abcdef'},student)).status).toBe(400);
   });
@@ -77,7 +79,7 @@ describe('club rules through HTTP and actual SQLite', () => {
     const id = await createClass(); const current = await code(id);
     const wrong = current === '000000' ? '000001' : '000000';
     expect((await call('/api/checkin','POST',{classId:id,code:wrong},student)).status).toBe(400);
-    const other = await createClass(false);
+    const other = (await call('/api/admin/classes','POST',{title:'下週課堂',date:'2026-10-23'})).data.class.id;
     expect((await call('/api/checkin','POST',{classId:other,code:await code(id)},student)).status).toBe(409);
     at('13:10:00');
     expect((await call('/api/checkin','POST',{classId:id,code:await code(id)},student)).status).toBe(409);
@@ -94,8 +96,10 @@ describe('club rules through HTTP and actual SQLite', () => {
     expect(ranks.rows.every((row: {score:number}) => row.score === 50)).toBe(true);
   });
   it('does not penalize drafts, cancellations or students who joined after the class', async () => {
+    at('12:00:00');
     const id = await createClass(false);
     expect((await close(id)).status).toBe(409);
+    at('12:50:00');
     await call(`/api/admin/classes/${id}`, 'PATCH', { status:'open',reason:'開啟' });
     const newStudent = fixture.member('new', {joinedAt: Date.parse('2026-10-16T13:00:00+08:00')});
     await close(id);
@@ -189,7 +193,7 @@ describe('club rules through HTTP and actual SQLite', () => {
     fixture.sqlite.prepare("INSERT INTO account_audit(id,actor_id,target_id,action,created_at) VALUES('test-audit','admin','a','update',?)").run(Date.now());
     const id = await createClass(); await close(id);
     const oldCycle=(await call('/api/admin/settings')).data.cycle.id;
-    await call('/api/admin/cycles','POST',{name:'新學期',reason:'完成封存'});
+    await call('/api/admin/cycles','POST',{name:'第三段',reason:'完成封存'});
     expect((await call('/api/ledger','GET',undefined,student)).data.score).toBe(0);
     expect((await call(`/api/ledger?cycleId=${oldCycle}`,'GET',undefined,student)).data.score).toBe(-200);
     expect((await call(`/api/admin/classes/${id}/attendance`,'PUT',{memberId:'a',status:'present',reason:'不能更動'})).status).toBe(409);
@@ -221,7 +225,7 @@ describe('club rules through HTTP and actual SQLite', () => {
     const id=await createClass();await close(id);
     expect(()=>fixture.sqlite.exec('UPDATE score_ledger SET delta=10000')).toThrow('club_keep_history');
     expect(()=>fixture.sqlite.exec('DELETE FROM ranking_snapshots')).toThrow('club_keep_history');
-    await call('/api/admin/cycles','POST',{name:'下一期',reason:'學期結束'});
+    await call('/api/admin/cycles','POST',{name:'第三段',reason:'學期結束'});
     expect(()=>fixture.sqlite.exec('UPDATE score_sources SET amount=0')).toThrow('club_cycle_archived');
     expect((await close(id)).status).toBe(409);
   });
@@ -230,7 +234,7 @@ describe('club rules through HTTP and actual SQLite', () => {
     const oldCycle=(await call('/api/admin/settings')).data.cycle.id;
     const realBatch=fixture.env.DB.batch.bind(fixture.env.DB);
     vi.spyOn(fixture.env.DB,'batch').mockImplementationOnce(async statements=>{
-      await call('/api/admin/cycles','POST',{name:'切換週期',reason:'並發封存'});
+      await call('/api/admin/cycles','POST',{name:'第三段',reason:'並發封存'});
       return realBatch(statements);
     });
     expect((await call(`/api/admin/classes/${id}/attendance`,'PUT',{memberId:'a',status:'present',reason:'並發更正'})).status).toBe(409);
@@ -308,7 +312,7 @@ describe('club rules through HTTP and actual SQLite', () => {
       await adjustment('a',50);
       return realBatch(statements);
     });
-    expect((await call('/api/admin/cycles','POST',{name:'封存一致性',reason:'結束週期'})).status).toBe(201);
+    expect((await call('/api/admin/cycles','POST',{name:'第三段',reason:'結束週期'})).status).toBe(201);
     expect((await call(`/api/ledger?cycleId=${oldCycle}`,'GET',undefined,student)).data.score).toBe(150);
     expect((await call(`/api/rankings?cycleId=${oldCycle}`)).data.rows[0].score).toBe(150);
   });
@@ -387,14 +391,42 @@ describe('club rules through HTTP and actual SQLite', () => {
     expect(fixture.sqlite.prepare("SELECT COUNT(*) n FROM club_audit WHERE action IN ('class.checkin_stop','class.checkin_resume')").get()!.n).toBe(2);
   });
   it('only toggles check-in on an open class within its window', async () => {
+    at('12:00:00');
     const draft = await createClass(false);
     expect((await call(`/api/admin/classes/${draft}/signin`,'PATCH',{open:false,reason:'提前結束'})).status).toBe(409);
+    at('12:50:00');
     const id = await createClass(); const path = `/api/admin/classes/${id}/signin`;
     expect((await call(path,'PATCH',{reason:'缺少開關'})).status).toBe(400);
     await call(path,'PATCH',{open:false,reason:'提前結束'});
     at('13:10:00');
     expect((await call(path,'PATCH',{open:true,reason:'重新開放'})).status).toBe(409);
     expect((await call('/api/classes','GET',undefined,student)).data.classes[0]).toHaveProperty('checkinClosedAt');
+  });
+  it('opens check-in by itself once the class check-in time starts', async () => {
+    at('12:00:00');
+    const id = await createClass(false);
+    at('12:44:59');
+    expect((await call('/api/classes','GET',undefined,student)).data.classes[0]).toMatchObject({status:'draft'});
+    expect((await call('/api/checkin','POST',{classId:id,code:'000000'},student)).status).toBe(409);
+    at('12:45:00');
+    expect((await call('/api/classes','GET',undefined,student)).data.classes[0]).toMatchObject({status:'open',openedAt:Date.parse('2026-10-16T12:45:00+08:00')});
+    const opened = fixture.sqlite.prepare('SELECT status,opened_at FROM classes WHERE id=?').get(id);
+    at('12:46:00');
+    expect((await call('/api/checkin','POST',{classId:id,code:await code(id)},student)).data.attendance.status).toBe('present');
+    expect(fixture.sqlite.prepare('SELECT status,opened_at FROM classes WHERE id=?').get(id)).toEqual(opened);
+  });
+  it('opens a due class on check-in, admin code view and overview, but not cancelled ones', async () => {
+    at('12:00:00');
+    const first = await createClass(false); const cancelled = await createClass(false);
+    await call(`/api/admin/classes/${cancelled}`,'PATCH',{status:'cancelled',reason:'停課'});
+    at('12:50:00');
+    expect((await call(`/api/admin/classes/${first}/code`)).status).toBe(200);
+    expect(fixture.sqlite.prepare('SELECT status FROM classes WHERE id=?').get(cancelled)).toEqual({status:'cancelled'});
+    const second = await createClass(false);
+    expect((await call('/api/checkin','POST',{classId:second,code:await code(second)},student)).status).toBe(200);
+    at('12:00:00'); const third = await createClass(false); at('12:50:00');
+    expect((await call('/api/overview','GET',undefined,student)).status).toBe(200);
+    expect(fixture.sqlite.prepare('SELECT status FROM classes WHERE id=?').get(third)).toEqual({status:'open'});
   });
   it('lets students request leave and applies approved leave to attendance and scores', async () => {
     const id = await createClass(); expect((await close(id)).status).toBe(200);
@@ -488,9 +520,17 @@ describe('club rules through HTTP and actual SQLite', () => {
     expect((await call('/api/ledger','GET',undefined,student)).data.score).toBe(430);
     expect((await call('/api/admin/settings','PATCH',{scorePresent:0.5,reason:'錯誤分值'})).status).toBe(400);
   });
+  it('names cycles only 第一段, 第二段 or 第三段, and the current cycle is 第二段', async () => {
+    expect((await call<{cycle:{name:string}}>('/api/admin/settings')).data.cycle.name).toBe('第二段');
+    expect((await call('/api/admin/cycles','POST',{name:'下一期',reason:'學期結束'})).status).toBe(400);
+    expect((await call('/api/admin/cycles','POST',{name:'第四段',reason:'學期結束'})).status).toBe(400);
+    const created = await call<{cycle:{name:string}}>('/api/admin/cycles','POST',{name:' 第三段 ',reason:'學期結束'});
+    expect(created.status).toBe(201);
+    expect(created.data.cycle.name).toBe('第三段');
+  });
   it('carries red line and score settings into a new cycle', async () => {
     await call('/api/admin/settings','PATCH',{redCount:3,scorePresent:100,scoreEvent:80,reason:'本期設置'});
-    const created = await call<{cycle:object}>('/api/admin/cycles','POST',{name:'下一期',reason:'學期結束'});
+    const created = await call<{cycle:object}>('/api/admin/cycles','POST',{name:'第三段',reason:'學期結束'});
     expect(created.status).toBe(201);
     expect(created.data.cycle).toMatchObject({status:'active',redCount:3,scorePresent:100,scoreLate:-100,scoreAbsent:-200,scoreShare:200,scoreEvent:80});
   });

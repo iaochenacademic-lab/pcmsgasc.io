@@ -1,7 +1,13 @@
 import type { Actor, Env } from './env';
-import type { RankRow } from '../shared/domain';
+import { cycleNames, type RankRow } from '../shared/domain';
 import { all,audit,body,cycle,fail,integer,json,one,q,reason,snapshot,string,timestamp,transact,writable,type Row } from './club-store';
 import { attendanceView, participationView } from './club-views';
+
+function cycleName(value: unknown) {
+  const name=string(value,'段名稱');
+  if(!(cycleNames as readonly string[]).includes(name)) fail('段名稱只能是第一段、第二段或第三段。');
+  return name;
+}
 
 export async function adminCycles(request:Request,env:Env,actor:Actor,path:string):Promise<Response|null> {
   const db=env.DB,url=new URL(request.url);
@@ -24,7 +30,7 @@ export async function adminCycles(request:Request,env:Env,actor:Actor,path:strin
     return json({cycle:await cycle(db,config.id)});
   }
   if(path==='/api/admin/cycles' && request.method==='POST') {
-    const data=await body(request),config=await cycle(db),id=crypto.randomUUID(),name=string(data.name,'段名稱'),why=reason(data),now=Date.now();
+    const data=await body(request),config=await cycle(db),id=crypto.randomUUID(),name=cycleName(data.name),why=reason(data),now=Date.now();
     await transact(db,[audit(db,actor,config.id,'cycle.archive',config.id,why,now),
       snapshot(db,{id:crypto.randomUUID(),cycleId:config.id,kind:'archive',actorId:actor.id,now,cutoff:now}),
       q(db,"UPDATE cycles SET status='archived',archived_at=? WHERE id=? AND status='active'",now,config.id),
