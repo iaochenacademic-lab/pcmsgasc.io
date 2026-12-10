@@ -10,11 +10,11 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, signa
     response = await fetch(path, { method, credentials: 'same-origin', signal, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error;
-    throw new Error('暫時無法連線，請確認網路後再試。');
+    throw new Error('暫時無法連接，請確認網絡後再試。');
   }
   let data: { error?: string };
   try { data = await response.json() as { error?: string }; }
-  catch { throw new ApiError('伺服器回應無法讀取，請重新整理後再試。', response.status); }
+  catch { throw new ApiError('服務器響應無法讀取，請刷新後再試。', response.status); }
   if (!response.ok) {
     if (response.status === 401 && !path.endsWith('/login') && !path.endsWith('/me')) {
       // A wrong current password is also a 401; only invalidate the UI when the session is gone.
@@ -67,5 +67,21 @@ export const toTimestamp = (value: string) => {
   return timestamp;
 };
 export const toDateInput = (value: number | null | undefined) => value ? new Date(value + 8 * 3600_000).toISOString().slice(0, 16) : '';
-export const formatTime = (value: number | null | undefined, onlyTime = false) => value ? new Intl.DateTimeFormat('zh-Hant', { timeZone: 'Asia/Shanghai', ...(onlyTime ? {} : { year: 'numeric', month: '2-digit', day: '2-digit' }), hour: '2-digit', minute: '2-digit', hour12: false }).format(value) : '尚未設定';
+// Dates read like "12月4日" (year only when it is not this year); all times are Macau time (UTC+8).
+const macau = (value: number) => new Date(value + 8 * 3600_000);
+const monthDay = (year: number, month: number, day: number) => `${year === macau(Date.now()).getUTCFullYear() ? '' : `${year}年`}${month}月${day}日`;
+export const formatTime = (value: number | null | undefined, onlyTime = false) => {
+  if (!value) return '尚未設置';
+  const date = macau(value); const time = date.toISOString().slice(11, 16);
+  return onlyTime ? time : `${monthDay(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())} ${time}`;
+};
+export const formatDate = (value: string) => { const [year, month, day] = value.split('-').map(Number); return year && month && day ? monthDay(year, month, day) : value; };
 export const score = (value: number) => new Intl.NumberFormat('zh-Hant', { maximumFractionDigits: 2 }).format(value / 100);
+// Saves an admin CSV export (see worker/club-export.ts) under a dated Chinese file name.
+export async function downloadCsv(table: string, label: string, cycleId = '') {
+  const response = await fetch(`/api/admin/export.csv${query(cycleId, { table })}`, { credentials: 'same-origin' });
+  if (!response.ok) throw new Error(((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? '導出失敗，請重試。');
+  const url = URL.createObjectURL(await response.blob()); const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = `${label}-${toDateInput(Date.now()).slice(0, 10)}.csv`; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

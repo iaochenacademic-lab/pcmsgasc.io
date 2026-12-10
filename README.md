@@ -48,8 +48,8 @@ npm run worker:check
 
 ## 隱私与安全
 
-- bcrypt cost 12、連續10次錯誤鎖定5分鐘、首次登入強制改密。
-- jose Session；Cookie 為 Secure、HttpOnly、SameSite=Lax，30天滑動閒置期限。
+- 學生以學校 Google 帳號登入（只接受 `g.puiching.edu.mo` 且在社員名單內），不設密碼；管理員使用密碼：bcrypt cost 12、連續10次錯誤鎖定5分鐘、首次登入強制改密。
+- jose Session；Cookie 為 Secure、HttpOnly、SameSite=Lax。學生保持登入至主動登出（365 天滑動期限），管理員 30 天滑動期限。
 - 伺服器逐次檢查身份與角色；改密、重設、停用及角色變更撤銷既有登入。
 - 積分以百分之一分整數保存；請假備註只供本人與管理員存取。
 - 不提交成員表、初始密碼、密碼雜湊、Session、匯出或密鑰；私人交付資料放在版本控制之外。

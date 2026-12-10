@@ -70,7 +70,7 @@ export async function adminEvents(request:Request,env:Env,actor:Actor,path:strin
       statements.push(q(db,"UPDATE score_sources SET amount=0,effective=0,reason=?,actor_id=?,updated_at=? WHERE source_type='event' AND source_id=? AND EXISTS(SELECT 1 FROM club_audit WHERE id=?)",why,actor.id,now,item.id,changeId));
     }
     const result=await transact(db,statements);
-    if(result[0].meta.changes===0) fail('活動狀態已改變，請重新整理。',409);
+    if(result[0].meta.changes===0) fail('活動狀態已改變，請刷新。',409);
     return json({event:await getEvent(db,item.id)});
   }
   if(match[2]==='participants' && request.method==='PUT' && data.memberIds!==undefined) {
@@ -102,7 +102,7 @@ export async function adminEvents(request:Request,env:Env,actor:Actor,path:strin
         updated_at=excluded.updated_at,actor_id=excluded.actor_id,reason=excluded.reason`,member.id,points,result,note,+data.active,now,actor.id,why,item.id),
       auditAfterChange(db,actor,item.cycleId,'event.participation',`${item.id}:${member.id}`,why,now,changeId),
       syncScore(db,actor,item.id,member.id,why,now,changeId)]);
-    if(results[0].meta.changes===0) fail('活動狀態已改變，請重新整理。',409);
+    if(results[0].meta.changes===0) fail('活動狀態已改變，請刷新。',409);
     const participation=await one(db,'SELECT member_id,points,result,note,active FROM participation WHERE event_id=? AND member_id=?',item.id,member.id);
     return json({participation:participation ? participationView(participation):null});
   }
@@ -111,12 +111,12 @@ export async function adminEvents(request:Request,env:Env,actor:Actor,path:strin
 
 export async function adjust(request:Request,env:Env,actor:Actor) {
   const db=env.DB,data=await body(request),config=await cycle(db),member=await studentMember(db,data.memberId);
-  const amount=integer(data.points,'修正分數'),key=string(data.idempotencyKey,'操作識別碼',100),why=reason(data);
+  const amount=integer(data.points,'修正分數'),key=string(data.idempotencyKey,'操作標識',100),why=reason(data);
   if(amount===0) fail('修正分數不可為零。');
   await transact(db,[audit(db,actor,config.id,'score.adjustment',key,why),
     q(db,`INSERT INTO score_sources(cycle_id,member_id,source_type,source_id,amount,reason,actor_id,updated_at)
       VALUES(?,?,'adjustment',?,?,?,?,?) ON CONFLICT DO NOTHING`,config.id,member.id,key,amount,why,actor.id,Date.now())]);
   const existing=await one<{cycleId:string;memberId:string;amount:number;reason:string}>(db,"SELECT cycle_id,member_id,amount,reason FROM score_sources WHERE source_type='adjustment' AND source_id=?",key);
-  if(!existing || existing.cycleId!==config.id || existing.memberId!==member.id || existing.amount!==amount || existing.reason!==why) fail('同一操作識別碼已用於另一筆修正。',409);
+  if(!existing || existing.cycleId!==config.id || existing.memberId!==member.id || existing.amount!==amount || existing.reason!==why) fail('同一操作標識已用於另一筆修正。',409);
   return json({ok:true});
 }

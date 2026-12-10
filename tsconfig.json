@@ -26,6 +26,7 @@
     "shared",
     "tests",
     "scripts",
+    "probes",
     "vite.config.ts",
     "vitest.config.mts",
     "worker-configuration.d.ts"

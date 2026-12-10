@@ -1,7 +1,13 @@
 import type { Actor, Env } from './env';
-import type { RankRow } from '../shared/domain';
+import { cycleNames, type RankRow } from '../shared/domain';
 import { all,audit,body,cycle,fail,integer,json,one,q,reason,snapshot,string,timestamp,transact,writable,type Row } from './club-store';
 import { attendanceView, participationView } from './club-views';
+
+function cycleName(value: unknown) {
+  const name=string(value,'段名稱');
+  if(!(cycleNames as readonly string[]).includes(name)) fail('段名稱只能是第一段、第二段或第三段。');
+  return name;
+}
 
 export async function adminCycles(request:Request,env:Env,actor:Actor,path:string):Promise<Response|null> {
   const db=env.DB,url=new URL(request.url);
@@ -24,7 +30,7 @@ export async function adminCycles(request:Request,env:Env,actor:Actor,path:strin
     return json({cycle:await cycle(db,config.id)});
   }
   if(path==='/api/admin/cycles' && request.method==='POST') {
-    const data=await body(request),config=await cycle(db),id=crypto.randomUUID(),name=string(data.name,'週期名稱'),why=reason(data),now=Date.now();
+    const data=await body(request),config=await cycle(db),id=crypto.randomUUID(),name=cycleName(data.name),why=reason(data),now=Date.now();
     await transact(db,[audit(db,actor,config.id,'cycle.archive',config.id,why,now),
       snapshot(db,{id:crypto.randomUUID(),cycleId:config.id,kind:'archive',actorId:actor.id,now,cutoff:now}),
       q(db,"UPDATE cycles SET status='archived',archived_at=? WHERE id=? AND status='active'",now,config.id),
@@ -34,14 +40,14 @@ export async function adminCycles(request:Request,env:Env,actor:Actor,path:strin
   }
   if(path==='/api/admin/settlement' && request.method==='POST') {
     const data=await body(request),config=await cycle(db),why=reason(data),now=Date.now();
-    if(config.cutoffAt===null || config.cutoffAt>now) fail('請設定已到達的截止時間後再結算。',409);
+    if(config.cutoffAt===null || config.cutoffAt>now) fail('請設置已到達的截止時間後再結算。',409);
     const existing=await one<{id:string}>(db,"SELECT id FROM ranking_snapshots WHERE cycle_id=? AND kind='settlement' AND cutoff_at=?",config.id,config.cutoffAt);
     if(existing) return json({snapshotId:existing.id});
     const snapshotId=crypto.randomUUID();
     const result=await transact(db,[audit(db,actor,config.id,'settlement.create',snapshotId,why,now),
       snapshot(db,{id:snapshotId,cycleId:config.id,kind:'settlement',actorId:actor.id,now,cutoff:config.cutoffAt,
         condition:'EXISTS(SELECT 1 FROM cycles WHERE id=? AND cutoff_at=?)',conditionValues:[config.id,config.cutoffAt]})]);
-    if(result[1].meta.changes===0) fail('截止設定已被更改，請重新整理。',409);
+    if(result[1].meta.changes===0) fail('截止設置已被更改，請刷新。',409);
     return json({snapshotId},201);
   }
   if(path==='/api/admin/settlement' && request.method==='GET') {
@@ -58,10 +64,10 @@ export async function adminCycles(request:Request,env:Env,actor:Actor,path:strin
     const data=await body(request),memberId=string(data.memberId,'成員編號',100),decision=string(data.decision,'決定'),why=reason(data),now=Date.now();
     if(decision!=='retain' && decision!=='eliminate') fail('結算決定不正確。');
     const snap=await one<Row>(db,"SELECT * FROM ranking_snapshots WHERE id=? AND kind='settlement'",match[1]);
-    if(!snap) fail('找不到結算快照。',404);
+    if(!snap) fail('找不到截止名單。',404);
     writable(await cycle(db,snap.cycleId as string));
     const row=(JSON.parse(snap.rowsJson as string) as RankRow[]).find(value=>value.memberId===memberId);
-    if(!row?.pending) fail('這位學生不在該快照的待定群組中。',409);
+    if(!row?.pending) fail('這位學生不在截止名單的待定成員中。',409);
     const statements=[audit(db,actor,snap.cycleId as string,'settlement.decision',`${match[1]}:${memberId}`,why,now),
       q(db,'INSERT INTO settlement_decisions(snapshot_id,member_id,decision,reason,actor_id,decided_at) VALUES(?,?,?,?,?,?)',match[1],memberId,decision,why,actor.id,now)];
     if(decision==='eliminate') statements.push(q(db,"UPDATE members SET active=0,session_version=session_version+1,auth_revision=auth_revision+1 WHERE id=? AND role='member' AND active=1",memberId));

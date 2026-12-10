@@ -1,5 +1,5 @@
 export interface ImportRecord { studentId: string; name: string; className: string; role: 'admin' | 'member'; password?: string; joinedAt?: number }
-export interface InsertRecord extends Omit<ImportRecord, 'password' | 'joinedAt'> { id: string; passwordHash: string; mustChangePassword: boolean; joinedAt: number }
+export interface InsertRecord extends Omit<ImportRecord, 'password' | 'joinedAt'> { id: string; passwordHash: string; mustChangePassword: boolean; joinedAt: number; email: string | null }
 export interface ImportStore { find(studentId: string): Promise<{ id: string } | null>; insert(row: InsertRecord): Promise<boolean> }
 export interface DeliveryEntry { id: string; studentId: string; name: string; className: string; initialPassword?: string; status: 'pending' | 'created' | 'skipped' }
 export interface DeliveryJournal { stage(entry: DeliveryEntry): Promise<void>; settle(id: string, status: DeliveryEntry['status']): Promise<void> }
@@ -24,14 +24,15 @@ export async function importAccounts(records: ImportRecord[], store: ImportStore
   let created = 0; let skipped = 0;
   for (const record of records) {
     if (await store.find(record.studentId)) { skipped++; continue; }
-    const password = record.role === 'admin' ? record.password! : randomPassword();
+    // Students sign in with school Google only: no password, email derived from the student ID.
+    const isAdmin = record.role === 'admin';
     const id = crypto.randomUUID();
     const row: InsertRecord = { id, studentId: record.studentId, name: record.name.trim(), className: record.className.trim(), role: record.role,
-      joinedAt: record.joinedAt ?? Date.now(), passwordHash: await hash(password, 12), mustChangePassword: record.role !== 'admin' };
-    // Persist the one-time credential before the network write. An interrupted
-    // import remains recoverable by matching this id to the inserted member.
-    await journal.stage({ id, studentId: row.studentId, name: row.name, className: row.className,
-      ...(record.role === 'member' ? { initialPassword: password } : {}), status: 'pending' });
+      joinedAt: record.joinedAt ?? Date.now(), passwordHash: isAdmin ? await hash(record.password!, 12) : NO_PASSWORD, mustChangePassword: false,
+      email: isAdmin ? null : defaultSchoolEmail(record.studentId) };
+    // Stage the entry before the network write. An interrupted import remains
+    // recoverable by matching this id to the inserted member.
+    await journal.stage({ id, studentId: row.studentId, name: row.name, className: row.className, status: 'pending' });
     const inserted = await store.insert(row);
     await journal.settle(id, inserted ? 'created' : 'skipped');
     if (inserted) created++; else skipped++;
@@ -39,4 +40,4 @@ export async function importAccounts(records: ImportRecord[], store: ImportStore
   return { created, skipped };
 }
 import { hash } from 'bcryptjs';
-import { randomPassword, validPassword, validStudentId } from '../worker/auth-service';
+import { NO_PASSWORD, defaultSchoolEmail, validPassword, validStudentId } from '../worker/auth-service';

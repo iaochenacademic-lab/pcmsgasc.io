@@ -10,6 +10,8 @@ describe('authentication HTTP boundary', () => {
   beforeEach(() => {
     fixture = database(); seed(fixture.sqlite);
     seed(fixture.sqlite, { id: 'admin-1', student_id: 'ADMIN', role: 'admin', must_change_password: 0 });
+    // Passwords now belong to administrators only; reset tests target this second administrator.
+    seed(fixture.sqlite, { id: 'admin-2', student_id: 'ADMIN2', role: 'admin', must_change_password: 0 });
     const services = new Map<string, AccountService>();
     env = { DB: fixture.db, SESSION_SECRET: 'test-only-secret-32-bytes-minimum-long', AUTH: { getByName(name: string) {
       if (!services.has(name)) services.set(name, new AccountService(fixture.db));
@@ -39,7 +41,6 @@ describe('authentication HTTP boundary', () => {
   });
 
   it('rechecks current role, disabled state, and session version for each request', async () => {
-    seed(fixture.sqlite, { id: 'admin-2', student_id: 'ADMIN2', role: 'admin', must_change_password: 0 });
     const cookie = await login('ADMIN');
     const req = request('/api/admin/members', undefined, cookie, 'GET');
     expect((await requireActor(req, env)).role).toBe('admin');
@@ -49,13 +50,13 @@ describe('authentication HTTP boundary', () => {
     expect(await caught(() => requireActor(req, env))).toBe(401);
   });
 
-  it('slides valid session expiry on an error response without reviving expired sessions', async () => {
+  it('slides a student session to a full year on an error response without reviving expired sessions', async () => {
     const cookie = await login(); const req = request('/api/auth/change-password', {}, cookie);
     fixture.sqlite.prepare('UPDATE auth_sessions SET expires_at = ?').run(Date.now() + 60_000);
     const response = await refreshCookie(req, env, Response.json({ error: '測試' }, { status: 400 }));
-    expect(response.status).toBe(400); expect(response.headers.get('set-cookie')).toContain('Max-Age=2592000');
+    expect(response.status).toBe(400); expect(response.headers.get('set-cookie')).toContain(`Max-Age=${365 * 86400}`);
     const row = fixture.sqlite.prepare('SELECT expires_at FROM auth_sessions').get();
-    expect(Number(row?.expires_at)).toBeGreaterThan(Date.now() + 29 * 86400_000);
+    expect(Number(row?.expires_at)).toBeGreaterThan(Date.now() + 364 * 86400_000);
     fixture.sqlite.prepare('UPDATE auth_sessions SET expires_at = ?').run(Date.now() - 1);
     expect(await caught(() => requireActor(req, env, true))).toBe(401);
     expect((await refreshCookie(req, env, Response.json({}))).headers.get('set-cookie')).toBeNull();
@@ -77,23 +78,23 @@ describe('authentication HTTP boundary', () => {
   });
 
   it('denies a stale password-change session after a reset', async () => {
-    const cookie = await login();
-    const stub = env.AUTH.getByName('ST001');
-    await stub.resetPassword('ST001', 'admin-1');
+    const cookie = await login('ADMIN2');
+    const stub = env.AUTH.getByName('ADMIN2');
+    await stub.resetPassword('ADMIN2', 'admin-1');
     expect(await caught(() => handleAuth(request('/api/auth/change-password', { currentPassword: PASSWORD, newPassword: 'changed-test-password' }, cookie), env, '/api/auth/change-password'))).toBe(401);
   });
 
   it('exposes member management without hashes and revokes an old cookie after admin reset', async () => {
-    const memberCookie = await login(); const adminCookie = await login('ADMIN');
-    const created = await handleAuth(request('/api/admin/members', { studentId: 'STNEW', name: '新同學', className: '2B' }, adminCookie), env, '/api/admin/members');
+    const otherAdminCookie = await login('ADMIN2'); const adminCookie = await login('ADMIN');
+    const created = await handleAuth(request('/api/admin/members', { studentId: 'STNEW', name: '新老師', className: '', role: 'admin' }, adminCookie), env, '/api/admin/members');
     expect(created?.status).toBe(201);
     const body = await created!.json() as { member: { id: string }; initialPassword: string };
     expect(body.initialPassword.length).toBeGreaterThanOrEqual(12);
     const listed = await handleAuth(request('/api/admin/members', undefined, adminCookie, 'GET'), env, '/api/admin/members');
     expect(await listed!.text()).not.toContain('password_hash');
-    const path = '/api/admin/members/member-1/reset-password';
+    const path = '/api/admin/members/admin-2/reset-password';
     const reset = await handleAuth(request(path, {}, adminCookie), env, path);
     expect(reset?.status).toBe(200);
-    expect(await caught(() => requireActor(request('/api/auth/me', undefined, memberCookie, 'GET'), env, true))).toBe(401);
+    expect(await caught(() => requireActor(request('/api/auth/me', undefined, otherAdminCookie, 'GET'), env, true))).toBe(401);
   });
 });

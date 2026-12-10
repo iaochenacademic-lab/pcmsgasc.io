@@ -89,12 +89,14 @@ describe('account safety against real SQLite', () => {
   });
 
   it('prevents a pending old-password login from surviving an administrator reset', async () => {
-    const [login, reset] = await Promise.all([service.login('ST001', PASSWORD), service.resetPassword('ST001', 'admin-1')]);
+    // Only administrators have passwords to reset.
+    seed(fixture.sqlite, { id: 'admin-2', student_id: 'ADMIN2', role: 'admin', must_change_password: 0 });
+    const [login, reset] = await Promise.all([service.login('ADMIN2', PASSWORD), service.resetPassword('ADMIN2', 'admin-1')]);
     expect(login.ok).toBe(true); expect(reset.ok).toBe(true);
     expect(fixture.sqlite.prepare('SELECT COUNT(*) AS n FROM auth_sessions').get()?.n).toBe(0);
-    expect((await service.login('ST001', PASSWORD)).ok).toBe(false);
+    expect((await service.login('ADMIN2', PASSWORD)).ok).toBe(false);
     if (!reset.ok) return;
-    expect((await service.login('ST001', reset.initialPassword)).ok).toBe(true);
+    expect((await service.login('ADMIN2', reset.initialPassword)).ok).toBe(true);
   });
 
   it('disables and restores accounts without restoring old sessions', async () => {
@@ -111,14 +113,14 @@ describe('account safety against real SQLite', () => {
     expect(await service.update('ADMIN', 'admin-1', { role: 'member' })).toMatchObject({ ok: false, status: 409 });
   });
 
-  it('creates distinct random initial passwords, never overwrites duplicates, and never audits secrets', async () => {
-    const a = await service.create({ studentId: 'ST002', name: '測試二', className: '1A', role: 'member' }, 'admin-1');
-    const b = await service.create({ studentId: 'ST003', name: '測試三', className: '1A', role: 'member' }, 'admin-1');
-    if (!a.ok || !b.ok) throw new Error('create failed');
+  it('creates distinct random administrator initial passwords, never overwrites duplicates, and never audits secrets', async () => {
+    const a = await service.create({ studentId: 'ST002', name: '測試二', className: '', role: 'admin' }, 'admin-1');
+    const b = await service.create({ studentId: 'ST003', name: '測試三', className: '', role: 'admin' }, 'admin-1');
+    if (!a.ok || !b.ok || !a.initialPassword) throw new Error('create failed');
     expect(a.initialPassword).not.toBe(b.initialPassword);
     expect(a.member.mustChangePassword).toBe(true);
     expect(await service.create({ studentId: 'ST002', name: '覆寫', className: '1B', role: 'member' }, 'admin-1')).toMatchObject({ ok: false, status: 409 });
-    const login = await service.login('ST002', a.initialPassword);
+    const login = await service.login('ST002', a.initialPassword!);
     expect(login.ok).toBe(true);
     const audit = JSON.stringify(fixture.sqlite.prepare('SELECT * FROM account_audit').all());
     expect(audit).not.toContain(a.initialPassword);

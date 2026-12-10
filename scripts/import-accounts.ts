@@ -17,7 +17,7 @@ async function main() {
       '--output: new private JSONL delivery file outside the project; existing files are never overwritten.',
       '--recover: reconcile pending entries from an interrupted import; does not insert or reset accounts.',
       'Set CLOUDFLARE_API_TOKEN in the environment. This help does not read credentials or account files.',
-      'Only deliver student credentials whose last result status is created. See docs/auth-api.md.',
+      'Students get no password: they sign in with school Google. The output journal records created accounts. See docs/auth-api.md.',
       '',
     ].join('\n'));
     return;
@@ -37,7 +37,7 @@ async function main() {
   const destination = resolve(await realpath(dirname(resolve(output))), resolve(output).split(/[\\/]/).pop()!);
   outsideProject(destination);
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`;
-  async function query(sql: string, params: (string | number)[]): Promise<QueryResult> {
+  async function query(sql: string, params: (string | number | null)[]): Promise<QueryResult> {
     const response = await fetch(endpoint, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ sql, params }) });
     if (!response.ok) throw new Error('D1 request failed; inspect the private delivery journal before retrying');
     const payload = await response.json() as { success?: boolean; result?: QueryResult[] };
@@ -47,8 +47,8 @@ async function main() {
   const store: ImportStore = {
     async find(studentId) { return (await query('SELECT id FROM members WHERE student_id = ?', [studentId])).results?.[0] ?? null; },
     async insert(row) {
-      return (await query('INSERT INTO members (id, student_id, name, class_name, role, joined_at, password_hash, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(student_id) DO NOTHING',
-        [row.id, row.studentId, row.name, row.className, row.role, row.joinedAt, row.passwordHash, Number(row.mustChangePassword)])).meta?.changes === 1;
+      return (await query('INSERT INTO members (id, student_id, name, class_name, role, joined_at, password_hash, must_change_password, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(student_id) DO NOTHING',
+        [row.id, row.studentId, row.name, row.className, row.role, row.joinedAt, row.passwordHash, Number(row.mustChangePassword), row.email])).meta?.changes === 1;
     },
   };
   let records: ImportRecord[] = [];
@@ -82,7 +82,7 @@ async function main() {
       process.stdout.write(`Reconciled ${reconciled} pending entries. Deliver only entries confirmed as created.\n`);
     } else {
       const result = await importAccounts(records, store, journal);
-      process.stdout.write(`Created ${result.created}; skipped ${result.skipped}. Credentials are available only in the private output file.\n`);
+      process.stdout.write(`Created ${result.created}; skipped ${result.skipped}. Students sign in with school Google; see the private output file for created accounts.\n`);
     }
   } finally { await handle.close(); }
 }

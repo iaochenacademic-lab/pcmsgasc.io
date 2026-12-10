@@ -1,0 +1,10 @@
+// Temporary stage-0 probe for school Google sign-in. No bindings; delete after testing:
+//   npx wrangler delete --config probes/google-login/wrangler.jsonc
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "pcmsgasc-google-probe",
+  "main": "index.ts",
+  "compatibility_date": "2026-10-12",
+  "workers_dev": true,
+  "observability": { "enabled": false }
+}

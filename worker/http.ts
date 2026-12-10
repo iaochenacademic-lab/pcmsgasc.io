@@ -9,9 +9,9 @@ export async function checkWriteRequest(request: Request): Promise<Request> {
   if (request.headers.get('Origin') !== new URL(request.url).origin) {
     throw httpError(403, '請從本站頁面提交操作。');
   }
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) throw httpError(405, '不支援此操作。');
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) throw httpError(405, '不支持此操作。');
   if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') {
-    throw httpError(415, '請提交 JSON 格式的資料。');
+    throw httpError(415, '請提交 JSON 格式的數據。');
   }
   if (Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) throw httpError(413, '提交內容過長。');
   const reader = request.body?.getReader();
@@ -39,10 +39,28 @@ export async function checkWriteRequest(request: Request): Promise<Request> {
   return new Request(request.url, { method: request.method, headers, body });
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+/**
+ * One canonical address: plain http is upgraded to https (sign-in only works there,
+ * and secure cookies are never set over http), and www.<domain> goes to the bare domain.
+ * Local development over http is left alone.
+ */
+export function canonicalRedirect(request: Request): Response | null {
+  const url = new URL(request.url);
+  if (LOCAL_HOSTS.has(url.hostname)) return null;
+  const insecure = url.protocol === 'http:'; const www = url.hostname.startsWith('www.');
+  if (!insecure && !www) return null;
+  url.protocol = 'https:';
+  if (www) url.hostname = url.hostname.slice(4);
+  return new Response(null, { status: 301, headers: { location: url.toString(), 'cache-control': 'public, max-age=86400' } });
+}
+
 export function protectResponse(response: Response, privateResponse: boolean): Response {
   const result = new Response(response.body, response);
   if (privateResponse) result.headers.set('Cache-Control', 'no-store');
   result.headers.set('X-Content-Type-Options', 'nosniff');
+  // Browsers ignore this over plain http, so local development is unaffected.
+  result.headers.set('Strict-Transport-Security', 'max-age=31536000');
   result.headers.set('X-Frame-Options', 'DENY');
   result.headers.set('Referrer-Policy', 'no-referrer');
   result.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');

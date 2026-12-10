@@ -14,3 +14,4 @@ export const attendanceLabels: Record<AttendanceStatus,string> = {
 };
 export const eventLabels: Record<EventKind,string> = {lecture:'講座',visit:'參觀',spectating:'觀賽',competition:'比賽'};
 export function formatPoints(points: number): string { return (points / 100).toLocaleString('zh-Hant', {maximumFractionDigits:2}); }
+export const cycleNames = ['第一段', '第二段', '第三段'] as const;
